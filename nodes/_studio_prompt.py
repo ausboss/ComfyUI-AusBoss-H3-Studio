@@ -5,10 +5,11 @@ from __future__ import annotations
 import re
 
 from ._h3_prompt_helpers import write_prompt
-from ._h3_script_helpers import LOOKS
+from ._h3_script_helpers import FRAME_WORDS, LOOKS, lower_first
 from ._studio_plan import CARRY_SECONDS, EDIT, FPS, KEEP, REFS, START, SWAP, has_line, part_pictures, used_video
 
 CUT_TO = re.compile(r"^\s*(?:hard\s+)?cut\s+to\b\s*:?\s*", re.I)
+A_PLACE = re.compile(r"^(?:the|an?)\s[^,.!?]{1,40},", re.I)  # "The street, a bus passes"
 NO_MUSIC = "N/A"
 QUIET = "The natural sound of the place continues throughout."
 
@@ -22,6 +23,13 @@ def sentence(text):
     return text if not text or text[-1] in ".!?\"'\u201d" else text + "."
 
 
+def new_shot(text):
+    """How a new shot opens: on the frame or place its line starts with, or on a new view."""
+    if FRAME_WORDS.match(text) or A_PLACE.match(text):
+        return f"the camera cuts to {lower_first(sentence(text))}"
+    return f"the camera cuts to a new view. {text[:1].upper()}{sentence(text)[1:]}"
+
+
 def words_prompt(studio, row, pictures=0, ends=False):
     """H3's plain form: what happens, the sound and the music, and where a picture sits in it."""
     text = CUT_TO.sub("", one_line(row["part"].text))
@@ -30,7 +38,7 @@ def words_prompt(studio, row, pictures=0, ends=False):
     shots = 1
     if row["part"].cut and row["follows"] and text:
         # The part opens on the end of the one before, so its new shot starts right after that.
-        scene = f"[Shot 1] {story}\n[Shot 2] At 00:{CARRY_SECONDS:06.3f}, the camera cuts to {text[:1].lower() + text[1:]}"
+        scene = f"[Shot 1] {story}\n[Shot 2] At 00:{CARRY_SECONDS:06.3f}, {new_shot(text)}"
         shots = 2
     else:
         scene = " ".join(part for part in ("[Shot 1]", story, sentence(text)) if part)
