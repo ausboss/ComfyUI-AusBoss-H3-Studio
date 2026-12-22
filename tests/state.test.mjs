@@ -106,3 +106,10 @@ test("a run asks only for the models it uses", () => {
   S.dropUnusedModels({ 1: { class_type: "Mine", inputs: { studio: "{" } } }, "Mine");
   S.dropUnusedModels(undefined, "Mine");
 });
+
+test("a typed seed is a whole number, or empty to follow the video's", () => {
+  assert.equal(S.readSeed(" 42 "), 42);
+  assert.equal(S.readSeed("0"), 0);
+  assert.equal(S.readSeed(""), null);
+  for (const words of ["-1", "1.5", "abc", "9999999999999999"]) assert.equal(S.readSeed(words), undefined);
+});

@@ -476,8 +476,9 @@ class Studio {
     const box = el("div", "ausboss-h3s-more");
     const line = (name, control) => { const label = el("label"); label.append(el("span", "", name), control); box.append(label); };
     this.look = this.select([{ value: "", label: "As it comes" }, ...S.LOOKS.slice(1)], this.project.look, "Draws the whole video in one style", (look) => this.change({ look }));
-    this.seed = this.field("1", "Another number gives another video from the same words", (value) => {
-      if (/^\d{1,16}$/.test(value.trim())) this.change({ seed: Number(value) });
+    this.seed = this.field("1", "The seed of the whole video. Part 1 uses it, part 2 the next number, and so on. A part with its own seed keeps that.", (value) => {
+      const seed = S.readSeed(value);
+      if (seed != null) this.change({ seed });
     });
     this.speed = this.select(S.SPEEDS, this.project.speed, "Has to match the speed LoRA on your model. Auto is Turbo for Words and Start picture, and Pika for References.", (speed) => this.change({ speed }));
     this.file = this.field("h3_studio", "What the finished video's file is called", (value) => { if (this.fileName) this.fileName.value = value || "h3_studio"; this.askPlan(); });
@@ -614,7 +615,7 @@ class Studio {
   }
 
   newSeed() {
-    return Math.floor(Math.random() * 2 ** 48);
+    return Math.floor(Math.random() * 2 ** 32); // Short enough to read, copy and type.
   }
 
   drawParts() {
@@ -680,10 +681,22 @@ class Studio {
     const sound = this.field("", "What you hear in this part. Leave it empty for the sound of the whole video.", (words) => { S.editPart(this.project, part.id, { sound: words }); this.save(); });
     sound.value = part.sound ?? "";
     hears.append(sound);
+    const seeded = el("label", "ausboss-h3s-hears seed", "Seed");
+    const seed = this.field("", "The seed of this take. The same seed and words make the same take again. Type another number, or press Redo for a random one. Empty it to follow the seed under More.", (value) => {
+      const typed = S.readSeed(value);
+      if (typed === undefined) return;
+      S.editPart(this.project, part.id, { seed: typed });
+      this.save();
+    });
+    seed.inputMode = "numeric";
+    seed.addEventListener("blur", () => this.drawPlan()); // Puts the number in use back over anything that is not one.
+    seeded.append(seed);
+    const under = el("div", "ausboss-h3s-under");
+    under.append(hears, seeded);
     const note = el("div", "ausboss-h3s-note");
-    side.append(tools, area, hears, note);
+    side.append(tools, area, under, note);
     row.append(thumb, side);
-    this.rows.set(part.id, { row, thumb, time, takes, place, back, on, redo, sound, note });
+    this.rows.set(part.id, { row, thumb, time, takes, place, back, on, redo, sound, seed, note });
     return row;
   }
 
@@ -734,6 +747,7 @@ class Studio {
       refs.redo.title = plan?.ready ? "A new take of this part only. The old one stays on the arrows." : "Makes the video up to and with this part.";
       refs.redo.disabled = this.busy;
       refs.sound.placeholder = this.project.sound.trim() ? `Same: ${this.project.sound.trim()}` : "Its own sound, if it needs one";
+      if (document.activeElement !== refs.seed) refs.seed.value = plan?.seed ?? "";
       refs.note.classList.toggle("warn", Boolean(plan?.jumps));
       refs.note.textContent = making ? this.progress()
         : plan?.jumps ? "This take was made after another take of the part before, so the join may jump."
