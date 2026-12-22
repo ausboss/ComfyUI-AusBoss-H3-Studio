@@ -47,9 +47,9 @@ export function ensureStudioCss() {
 .ausboss-h3s select:hover{background-color:${T.fillHover}}
 .ausboss-h3s select option{background:${T.fill};color:${T.ink}}
 .ausboss-h3s-tiles{display:flex;gap:8px;flex-wrap:wrap;flex:none}
-.ausboss-h3s-tile{position:relative;width:92px;display:flex;flex-direction:column;gap:4px}
+.ausboss-h3s-tile{position:relative;width:75px;display:flex;flex-direction:column;gap:4px}
 .ausboss-h3s-tile select{width:100%}
-.ausboss-h3s-face{position:relative;height:72px;border:0;padding:0;border-radius:${RADIUS_CONTROL}px;background:${T.fill};color:${T.label};overflow:hidden;cursor:pointer;font:600 11px/1.25 ${FONT_UI};display:grid;place-items:center;text-align:center}
+.ausboss-h3s-face{position:relative;height:66px;border:0;padding:0;border-radius:${RADIUS_CONTROL}px;background:${T.fill};color:${T.label};overflow:hidden;cursor:pointer;font:600 11px/1.25 ${FONT_UI};display:grid;place-items:center;text-align:center}
 .ausboss-h3s-face:hover{background:${T.fillHover};color:${T.inkHover}}
 .ausboss-h3s-face img,.ausboss-h3s-face video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 12%}
 .ausboss-h3s-face b{padding:0 6px;font-weight:600;overflow-wrap:anywhere}

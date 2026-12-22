@@ -1,0 +1,6 @@
+[project]
+name = "ausboss-h3-studio"
+description = "ComfyUI-AusBoss-H3-Studio: plan, make and fix a whole MiniMax H3 video in one node."
+version = "0.1.0"
+license = { text = "MIT License" }
+dependencies = []
