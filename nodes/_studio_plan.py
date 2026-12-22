@@ -42,6 +42,7 @@ READS_ALONG = (MOVES, SWAP, EDIT)  # Each part watches its own stretch of the vi
 SPEEDS = ("auto", "turbo 8", "pika 6")
 
 ID = re.compile(r"[a-z0-9]{4,24}")
+PRONOUN = re.compile(r"\b(?:he|she|they|him|her|them|his|their)\b", re.I)
 KEY = re.compile(r"[0-9a-f]{16}")
 
 
@@ -202,6 +203,10 @@ def part_pictures(studio, index):
     anywhere = {int(number) for number in re.findall(r"@(\d)\b", " ".join([studio.story, *(part.text for part in studio.parts)]))}
     people = [number for number, picture in numbered.items() if picture["job"] in ("person", "character sheet")]
     swaps = studio.video is not None and studio.video["job"] == SWAP
+    words = studio.parts[index].text
+    fresh = index == 0 or studio.parts[index].cut
+    # The first person is in a part that names nobody, unless it is a new shot of something else altogether.
+    alone = not named & set(people) and (not fresh or not words or not anywhere & set(people) or bool(PRONOUN.search(words)))
     chosen = set()
     for number, picture in numbered.items():
         job = picture["job"]
@@ -212,7 +217,7 @@ def part_pictures(studio, index):
         elif number in named or job == "style":
             use = True
         elif job in ("person", "character sheet"):
-            use = swaps or (number == people[0] and not named & set(people))
+            use = swaps or (number == people[0] and alone)
         else:
             use = job == "place" and number not in anywhere
         if use:

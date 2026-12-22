@@ -66,12 +66,18 @@ def reference_prompt(studio, row, voice=False):
             script += f"\n{label}: {one_line(words)}"
     video = used_video(studio)
     job = video["job"] if video and video["job"] != KEEP else ""
+    pictures = part_pictures(studio, row["index"])
+    if not pictures and not job:
+        return words_prompt(studio, {**row, "follows": False})  # A shot of none of them reads as plain words.
+    people = [number for number, picture in pictures.items() if picture["job"] in ("person", "character sheet")]
+    if people and "@" in script and f"@{people[0]}" not in script:
+        script = script.replace("\n", f" @{people[0]} is in the shot.\n", 1) if "\n" in script else f"{sentence(script)} @{people[0]} is in the shot."
     return write_prompt(
         script,
         seconds=row["frames"] / FPS,
         look=studio.look if studio.look in LOOKS else "",
         voice=voice,
-        jobs={number: picture["job"] for number, picture in part_pictures(studio, row["index"]).items()},
+        jobs={number: picture["job"] for number, picture in pictures.items()},
         video=job,
         clip_sound=bool(video and video["keep_sound"] and job in (SWAP, EDIT)),
     )

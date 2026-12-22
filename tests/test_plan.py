@@ -162,6 +162,15 @@ class Prompt(unittest.TestCase):
         self.assertIn("the object in <Picture 2>", second)
         self.assertIn("final frame", last)
 
+    def test_a_new_shot_of_something_else_leaves_the_people_out(self):
+        project = studio(mode="refs", story="", pictures=[{"file": "a.png", "job": "person"}, {"file": "b.png", "job": "thing"}], parts=[
+            {"id": "aaaa", "text": "@1 waves."}, {"id": "bbbb", "text": "The taxi races away.", "cut": True},
+            {"id": "cccc", "text": "She looks at @2.", "cut": True}, {"id": "dddd", "text": "The door closes."}])
+        self.assertEqual([list(P.part_pictures(project, index)) for index in range(4)], [[1], [], [1, 2], [1]])
+        prompts = self.prompts(project)
+        self.assertTrue(prompts[1].startswith("integrated_multimodal_description: [Shot 1] The taxi races away."))
+        self.assertIn("<Picture 2>", prompts[2])
+
     def test_the_models_lines(self):
         answer = "<think>hm</think>Here:\n1. **A robot wakes up** on the bench.\nPart 2 (5s): Cut to the yard, where it runs.\n- It looks at the sunset."
         self.assertEqual(W.read_parts(answer, 3), [

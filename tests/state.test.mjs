@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import * as S from "../js/h3_studio/state.mjs";
+
+test("a saved project comes back the same", () => {
+  const project = S.newProject();
+  project.parts[0].text = "A robot wakes up.";
+  project.pictures.push({ file: "h3_studio/a.png", job: "place", start: 0, end: 0, level: 0.5, keep_sound: false });
+  assert.deepEqual(S.readProject(JSON.stringify(project)), project);
+  assert.equal(S.readProject("").parts.length, 4);
+  assert.equal(S.readProject('{"parts":[]}').parts.length, 0);
+  assert.equal(S.readProject('{"mode":"x","seed":null,"parts":[{"id":"aaaa","seconds":99}]}').parts[0].seconds, 15);
+});
+
+test("a run never sees the last result", () => {
+  const sent = JSON.parse(S.forRun({ ...S.newProject(), result: { filename: "x.mp4" } }, { until: "aaaa" }));
+  assert.equal("result" in sent, false);
+  assert.equal(sent.until, "aaaa");
+});
+
+test("editing a part lets go of its kept take", () => {
+  const project = S.newProject();
+  const { id } = project.parts[0];
+  S.editPart(project, id, { pick: "abc" });
+  assert.equal(project.parts[0].pick, "abc");
+  S.editPart(project, id, { text: "New words." });
+  assert.equal(project.parts[0].pick, "");
+});
+
+test("timed lines become parts", () => {
+  const read = S.readTimedLines("A robot in a workshop.\n0-5s it wakes up\n5-10s: it climbs down\n[0:10 - 0:18] Cut to the yard");
+  assert.equal(read.story, "A robot in a workshop.");
+  assert.deepEqual(read.parts.map(({ text, seconds, cut }) => [text, seconds, cut]), [["It wakes up", 5, false], ["It climbs down", 5, false], ["The yard", 8, true]]);
+  assert.equal(S.readTimedLines("Just a story about 5 cats."), null);
+  assert.equal(S.readTimedLines("0-5s only one"), null);
+});
+
+test("takes step from the shown one", () => {
+  const plan = { key: "b", takes: [{ key: "a", fits: true }, { key: "x", fits: false }, { key: "b", fits: true }] };
+  assert.equal(S.stepTake(plan, -1), "a");
+  assert.equal(S.stepTake(plan, 1), "");
+  assert.deepEqual(S.takePlace(plan), { at: 2, of: 2 });
+  assert.equal(S.stepTake({ ...plan, key: "new" }, -1), "b");
+});
+
+test("small words", () => {
+  assert.equal(S.clock(65.4), "1:05");
+  assert.equal(S.duration(4.6), "about 5 min");
+  assert.equal(S.viewQuery("h3_studio/a b.png [output]"), "filename=a+b.png&subfolder=h3_studio&type=output");
+  assert.equal(S.stamp("abc"), S.stamp("abc"));
+  assert.notEqual(S.stamp("abc"), S.stamp("abd"));
+});

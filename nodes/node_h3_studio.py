@@ -251,26 +251,40 @@ class Run:
         return wanted(planned(self.studio), self.studio.until)
 
 
+def join_record(studio, rows, prefix):
+    """Where the join of these takes, with this sound and name, is written down."""
+    video, song = used_video(studio), studio.song
+    mark = digest([
+        [row["key"] for row in rows], [media_mark(song["file"]), song["start"], song["level"]] if song else None,
+        bool(video and video["keep_sound"]), "" if len(rows) < len(studio.parts) else prefix,
+    ])
+    return project_folder(studio) / f"joined_{mark}.json"
+
+
+def joined_before(record):
+    """The video a join was saved as, or an empty string when there is none any more."""
+    import folder_paths
+
+    output = os.path.realpath(folder_paths.get_output_directory())
+    try:
+        path = os.path.realpath(os.path.join(output, json.loads(record.read_text(encoding="utf-8"))["file"]))
+        return path if os.path.commonpath([output, path]) == output and os.path.isfile(path) else ""
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+
+
 def joined(run, rows, prefix, notes):
     """The finished video's path. The same takes with the same sound are joined once."""
     import folder_paths
 
     studio, folder = run.studio, run.folder
-    video = used_video(studio)
-    song = studio.song
+    video, song = used_video(studio), studio.song
     part_only = len(rows) < len(run.rows)
-    mark = digest([
-        [row["key"] for row in rows], [media_mark(song["file"]), song["start"], song["level"]] if song else None,
-        bool(video and video["keep_sound"]), "" if part_only else prefix,
-    ])
-    record = folder / f"joined_{mark}.json"
+    record = join_record(studio, rows, prefix)
+    path = joined_before(record)
+    if path:
+        return path
     output = os.path.realpath(folder_paths.get_output_directory())
-    try:
-        path = os.path.realpath(os.path.join(output, json.loads(record.read_text(encoding="utf-8"))["file"]))
-        if os.path.commonpath([output, path]) == output and os.path.isfile(path):
-            return path
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
     width, height, frames = rows[0]["width"], rows[0]["height"], sum(row["length"] for row in rows)
     if part_only:
         path = str(folder / f"up_to_part_{len(rows)}.mp4")
@@ -403,7 +417,7 @@ class AusBossH3Studio:
         return {"ui": {"ausboss_h3_studio_draft": lines}, "result": (blocked, blocked)}
 
 
-def plan_report(text):
+def plan_report(text, prefix="h3_studio"):
     """What the panel shows about a project before it runs."""
     studio = read_studio(text)
     rows = planned(studio)
@@ -430,6 +444,7 @@ def plan_report(text):
         prompts, problem = [], problem_in(studio) or str(error)
     left = minutes_left(rows)
     return {
+        "joined": bool(rows) and all(row["ready"] for row in rows) and bool(joined_before(join_record(studio, rows, prefix))),
         "parts": parts, "folder": f"{FOLDER}/{studio.project or 'unsaved'}", "prompts": prompts, "problem": problem,
         "width": rows[0]["width"] if rows else 0, "height": rows[0]["height"] if rows else 0,
         "seconds": round(sum(row["length"] for row in rows) / FPS, 3), "minutes": None if left is None else round(left, 1),
@@ -451,7 +466,7 @@ def _register_routes():
     async def read(request):
         try:
             body = await request.json()
-            return web.json_response(plan_report(str(body.get("studio", ""))[:400000]))
+            return web.json_response(plan_report(str(body.get("studio", ""))[:400000], str(body.get("name") or "h3_studio")[:200]))
         except (TypeError, ValueError, AttributeError, OSError) as error:
             return web.json_response({"error": safe_route_error(error)}, status=400)
 

@@ -1,0 +1,175 @@
+// The project a studio node keeps, and every change to it. No page and no
+// ComfyUI here, so tests/state.test.mjs runs it as it is.
+
+export const MODES = [
+  { value: "words", label: "Words", hint: "Only your words. H3 makes up who and what is in it." },
+  { value: "start", label: "Start picture", hint: "The video opens on your picture. A second picture can be where it ends." },
+  { value: "refs", label: "References", hint: "Up to 9 pictures, each with a job: a person, a place, an outfit, a thing. Name them in your words as @1, @2." },
+];
+export const SHAPES = [
+  { value: "wide", label: "Wide", hint: "16:9" },
+  { value: "tall", label: "Tall", hint: "9:16, for phones" },
+  { value: "square", label: "Square", hint: "1:1" },
+  { value: "own", label: "As picture", hint: "The shape of your first picture or your video" },
+];
+export const SIZES = [
+  { value: "draft", label: "Draft", hint: "Small and quick, to see if the idea works" },
+  { value: "full", label: "Full", hint: "The size H3 is best at, about 1 megapixel" },
+];
+export const PICTURE_JOBS = ["person", "character sheet", "place", "outfit", "thing", "style", "start on it", "end on it"];
+export const VIDEO_JOBS = ["copy its moves", "swap the person", "change something", "keep going"];
+export const LOOKS = ["", "anime", "watercolor", "pencil sketch", "comic book"];
+export const SPEEDS = [
+  { value: "auto", label: "Auto" },
+  { value: "turbo 8", label: "Turbo, 8 steps" },
+  { value: "pika 6", label: "Pika, 6 steps" },
+];
+export const MOST_PICTURES = 9;
+export const MOST_PARTS = 24;
+export const SHORTEST = 3;
+export const LONGEST = 15;
+
+export function newId(random = Math.random) {
+  let id = "";
+  while (id.length < 8) id += Math.floor(random() * 36).toString(36);
+  return id;
+}
+
+export const newPart = (words = {}) => ({ id: newId(), text: "", seconds: 5, cut: false, seed: null, pick: "", ...words });
+
+export function newProject() {
+  return {
+    v: 1, project: newId(), mode: "words", shape: "wide", size: "full", story: "", sound: "", music: "", look: "",
+    seed: 1, speed: "auto", tiled: false, pictures: [], video: null, voice: null, song: null,
+    parts: [newPart(), newPart(), newPart(), newPart()], result: null,
+  };
+}
+
+const known = (value, choices, otherwise) => (choices.some((choice) => (choice?.value ?? choice) === value) ? value : otherwise);
+const number = (value, low, high, otherwise) => {
+  const given = value === null || value === "" ? NaN : Number(value);
+  return Number.isFinite(given) ? Math.min(Math.max(given, low), high) : otherwise;
+};
+const media = (value, jobs, otherwise) => (value && typeof value === "object" && value.file
+  ? { file: String(value.file), job: known(value.job, jobs, otherwise), start: number(value.start, 0, 86400, 0), end: number(value.end, 0, 86400, 0), level: number(value.level, 0, 1, 0.5), keep_sound: Boolean(value.keep_sound) }
+  : null);
+
+// A saved project, with anything missing or odd at its default.
+export function readProject(text) {
+  let saved = null;
+  try { saved = JSON.parse(text || "null"); } catch { saved = null; }
+  const fresh = newProject();
+  if (!saved || typeof saved !== "object") return fresh;
+  const parts = (Array.isArray(saved.parts) ? saved.parts : []).filter((part) => part?.id).slice(0, MOST_PARTS).map((part) => newPart({
+    id: String(part.id), text: String(part.text ?? ""), seconds: number(part.seconds, SHORTEST, LONGEST, 5), cut: Boolean(part.cut),
+    seed: part.seed ?? null, pick: String(part.pick ?? ""),
+  }));
+  return {
+    ...fresh,
+    project: String(saved.project || fresh.project),
+    mode: known(saved.mode, MODES, "words"), shape: known(saved.shape, SHAPES, "wide"), size: known(saved.size, SIZES, "full"),
+    story: String(saved.story ?? ""), sound: String(saved.sound ?? ""), music: String(saved.music ?? ""),
+    look: known(saved.look, LOOKS, ""), speed: known(saved.speed, SPEEDS, "auto"), tiled: Boolean(saved.tiled),
+    seed: Math.floor(number(saved.seed, 0, Number.MAX_SAFE_INTEGER, 1)),
+    pictures: (Array.isArray(saved.pictures) ? saved.pictures : []).map((picture) => media(picture, PICTURE_JOBS, "person")).filter(Boolean).slice(0, MOST_PICTURES),
+    video: media(saved.video, VIDEO_JOBS, VIDEO_JOBS[0]), voice: media(saved.voice, [], ""), song: media(saved.song, [], ""),
+    parts: Array.isArray(saved.parts) ? parts : fresh.parts,
+    result: saved.result?.filename ? saved.result : null,
+  };
+}
+
+// What a run gets: the project without what only the panel uses.
+export function forRun(project, extra = {}) {
+  const { result, ...rest } = project;
+  return JSON.stringify({ ...rest, ...extra });
+}
+
+// A change the parts hang on lets go of kept takes: a kept take would hide it.
+export function release(project) {
+  for (const part of project.parts) part.pick = "";
+}
+
+export function editPart(project, id, change) {
+  const part = project.parts.find((one) => one.id === id);
+  if (!part) return;
+  Object.assign(part, change);
+  if (!("pick" in change)) part.pick = "";
+}
+
+export function movePart(project, id, step) {
+  const from = project.parts.findIndex((part) => part.id === id);
+  const to = from + step;
+  if (from < 0 || to < 0 || to >= project.parts.length) return false;
+  project.parts.splice(to, 0, ...project.parts.splice(from, 1));
+  return true;
+}
+
+// ◀ and ▶ on a part: the take to show next, or "" at the end. Takes come oldest first.
+export function stepTake(plan, step) {
+  const takes = (plan?.takes ?? []).filter((take) => take.fits);
+  const at = takes.findIndex((take) => take.key === plan.key);
+  const to = at < 0 ? takes.length - 1 : at + step;
+  return takes[to] ? takes[to].key : "";
+}
+
+export function takePlace(plan) {
+  const takes = (plan?.takes ?? []).filter((take) => take.fits);
+  return { at: takes.findIndex((take) => take.key === plan?.key) + 1, of: takes.length };
+}
+
+export function clock(seconds) {
+  const whole = Math.max(0, Math.round(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+export function duration(minutes) {
+  if (minutes === null || minutes === undefined) return "";
+  if (minutes < 1) return "under a minute";
+  if (minutes < 90) return `about ${Math.round(minutes)} min`;
+  return `about ${Math.round(minutes / 6) / 10} hours`;
+}
+
+const TIME = String.raw`(?:(\d+):)?(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds)?`;
+const TIMED = new RegExp(String.raw`^\s*[\[(]?\s*${TIME}\s*(?:-|–|—|to)\s*${TIME}\s*[\])]?\s*[:.,\-–—]?\s*(\S.*)$`, "i");
+const CUT = /^(?:hard\s+)?cut\s+to\b\s*:?\s*/i;
+
+// "0-5s a robot wakes up" lines, the way people already write them. Gives
+// {story, parts}, or null when the text is not a timed list.
+export function readTimedLines(text) {
+  const story = [];
+  const parts = [];
+  for (const line of String(text ?? "").split(/\r?\n/)) {
+    const match = line.match(TIMED);
+    if (!match) { if (line.trim()) story.push(line.trim()); continue; }
+    const at = Number(match[1] ?? 0) * 60 + Number(match[2]);
+    const end = Number(match[3] ?? 0) * 60 + Number(match[4]);
+    if (!(end > at)) return null;
+    const words = match[5].trim();
+    const cut = CUT.test(words);
+    const said = words.replace(CUT, "");
+    parts.push(newPart({ text: said.charAt(0).toUpperCase() + said.slice(1), cut, seconds: number(end - at, SHORTEST, LONGEST, 5) }));
+  }
+  return parts.length > 1 ? { story: story.join(" "), parts: parts.slice(0, MOST_PARTS) } : null;
+}
+
+// A short stamp for a long text (the loaders' settings), the same every time.
+export function stamp(text) {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 2654435761);
+    b = Math.imul(b ^ code, 1597334677);
+  }
+  return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+}
+
+// Where ComfyUI's viewer finds a file the project names ("sub/name.png [output]").
+export function viewQuery(name) {
+  const match = String(name).match(/^(.*?)(?:\s\[(input|output|temp)\])?$/);
+  const path = match[1].split("/");
+  const filename = path.pop();
+  return new URLSearchParams({ filename, subfolder: path.join("/"), type: match[2] ?? "input" }).toString();
+}
+
+export const fileLabel = (name) => String(name).split("/").pop().replace(/\s\[(input|output|temp)\]$/, "");
