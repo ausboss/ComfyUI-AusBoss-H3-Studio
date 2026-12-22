@@ -60,8 +60,10 @@ export function readProject(text) {
   try { saved = JSON.parse(text || "null"); } catch { saved = null; }
   const fresh = newProject();
   if (!saved || typeof saved !== "object") return fresh;
-  const parts = (Array.isArray(saved.parts) ? saved.parts : []).filter((part) => part?.id).slice(0, MOST_PARTS).map((part) => newPart({
-    id: String(part.id), text: String(part.text ?? ""), seconds: number(part.seconds, SHORTEST, LONGEST, 5), cut: Boolean(part.cut),
+  const seen = new Set();
+  const ownId = (id) => { const good = /^[a-z0-9]{4,24}$/.test(id) && !seen.has(id) ? id : newId(); seen.add(good); return good; };
+  const parts = (Array.isArray(saved.parts) ? saved.parts : []).filter((part) => part && typeof part === "object").slice(0, MOST_PARTS).map((part) => newPart({
+    id: ownId(String(part.id ?? "")), text: String(part.text ?? ""), seconds: number(part.seconds, SHORTEST, LONGEST, 5), cut: Boolean(part.cut),
     seed: part.seed ?? null, pick: String(part.pick ?? ""),
   }));
   return {

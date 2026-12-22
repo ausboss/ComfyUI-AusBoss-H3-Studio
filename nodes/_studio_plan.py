@@ -125,14 +125,18 @@ def read_studio(text):
     if not isinstance(data, dict):
         data = {}
     parts, seen = [], set()
-    for row in list(data.get("parts") or [])[:MOST_PARTS]:
-        if not isinstance(row, dict) or not ID.fullmatch(str(row.get("id", ""))) or row["id"] in seen:
+    for number, row in enumerate(list(data.get("parts") or [])[:MOST_PARTS], 1):
+        if not isinstance(row, dict):
             continue
-        seen.add(row["id"])
+        # A part is never left out over its id: one written by hand gets its place in the list instead.
+        name = str(row.get("id", ""))
+        if not ID.fullmatch(name) or name in seen:
+            name = f"part{number}"
+        seen.add(name)
         pick = str(row.get("pick") or "")
         parts.append(
             Part(
-                id=row["id"],
+                id=name,
                 text=_text(row.get("text")).strip(),
                 seconds=_number(row.get("seconds"), SHORTEST_SECONDS, LONGEST_SECONDS, 5.0),
                 cut=bool(row.get("cut")),

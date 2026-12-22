@@ -50,3 +50,10 @@ test("small words", () => {
   assert.equal(S.stamp("abc"), S.stamp("abc"));
   assert.notEqual(S.stamp("abc"), S.stamp("abd"));
 });
+
+test("a part is never lost over its id", () => {
+  const parts = S.readProject('{"parts":[{"id":"one","text":"a"},{"id":"same","text":"b"},{"id":"same","text":"c"},{"text":"d"}]}').parts;
+  assert.deepEqual(parts.map((part) => part.text), ["a", "b", "c", "d"]);
+  assert.equal(new Set(parts.map((part) => part.id)).size, 4);
+  assert.ok(parts.every((part) => /^[a-z0-9]{4,24}$/.test(part.id)));
+});

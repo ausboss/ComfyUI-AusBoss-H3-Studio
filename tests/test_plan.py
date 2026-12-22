@@ -52,6 +52,11 @@ class Plan(unittest.TestCase):
                 self.assertGreaterEqual(frames - carry, P.CARRY)
         self.assertEqual(P.frames_for(5, 0), 124)
 
+    def test_a_part_is_never_left_out_over_its_id(self):
+        made = studio(parts=[{"id": "one", "text": "a"}, {"id": "same", "text": "b"}, {"id": "same", "text": "c"}, {"text": "d"}])
+        self.assertEqual([part.text for part in made.parts], ["a", "b", "c", "d"])
+        self.assertEqual(len({part.id for part in made.parts}), 4)
+
     def test_a_second_run_makes_nothing(self):
         rows = self.made(studio())
         self.assertTrue(all(row["ready"] for row in rows))
@@ -109,8 +114,8 @@ class Plan(unittest.TestCase):
     def test_odd_values_fall_back(self):
         project = P.read_studio(json.dumps({"project": "../../etc", "mode": "x", "parts": [
             {"id": "../a", "text": "x"}, {"id": "aaaa", "seconds": "NaN", "pick": "../../x", "seed": "x"}, {"id": "aaaa"}, 5]}))
-        self.assertEqual((project.project, project.mode, len(project.parts)), ("", "words", 1))
-        self.assertEqual((project.parts[0].pick, project.parts[0].seconds, project.parts[0].seed), ("", 5.0, None))
+        self.assertEqual((project.project, project.mode, [part.id for part in project.parts]), ("", "words", ["part1", "aaaa", "part3"]))
+        self.assertEqual((project.parts[1].pick, project.parts[1].seconds, project.parts[1].seed), ("", 5.0, None))
         self.assertRaises(ValueError, P.read_studio, "{")
 
     def test_problems_in_plain_words(self):
