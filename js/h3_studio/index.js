@@ -839,6 +839,7 @@ class Studio {
       : number ? `Part ${number}` : result && !result.whole ? "The first parts" : "The whole video";
     this.badge.hidden = !url && !previewing;
     this.whole.hidden = !this.shown || !result || previewing;
+    this.whole.textContent = result?.whole ? "Whole video" : "All so far";
   }
 
   say(text, bad = false) {
