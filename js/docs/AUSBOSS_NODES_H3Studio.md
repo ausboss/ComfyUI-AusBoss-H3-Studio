@@ -94,6 +94,7 @@ part. You read them first and pick **Use these**.
 - Draft is 832 × 480 and Full is 1344 × 768 for a wide video.
 - **Speed** has to match the speed LoRA on your model. Auto expects the 8 step Turbo LoRA on `model` and the 6 step Pika
   LoRA on `ref_model`.
+- Turbo runs 8 steps with H3's own shift of 12 for the picture and 3 for the sound.
 - Takes are saved in ComfyUI's output folder under `h3_studio`, with their prompt in a small text file beside them. Empty
   that folder when a video is finished. The finished video is saved in the output folder itself.
 - Another model, LoRA or strength is another video: the parts are made again. The takes from before stay on the arrows.

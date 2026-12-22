@@ -18,7 +18,7 @@ import re
 
 FPS = 24
 CARRY = 39  # The frames a part starts on: the end of the one before.
-# A new shot only needs to see who and what was there. Given all 39, H3 often drew thin lines over the new view.
+# A new shot only needs to see who and what was there, and the full 39 are more likely to leave lines on the new view.
 CARRY_CUT = 5
 LONGEST = 362  # H3 was trained up to this many frames.
 SHORTEST_SECONDS = 3

@@ -87,6 +87,8 @@ class WholeRun(unittest.TestCase):
         guide = next(inputs for name, inputs in calls if name == "MiniMaxH3AddGuide")
         self.assertEqual(tuple(guide["image"].shape), (39, 640, 640, 3))
         self.assertAlmostEqual(guide["audio"]["waveform"].shape[-1] / guide["audio"]["sample_rate"], 1.625, delta=0.001)
+        shift = next(inputs for name, inputs in calls if name == "MiniMaxH3SigmaShift")
+        self.assertEqual((shift["shift_video"], shift["shift_audio"]), (12.0, 3.0))
         # The next part starts on the shade the one before ended with.
         self.assertAlmostEqual(float(guide["image"][-1].mean()), 0.8, delta=0.02)
         calls.clear()

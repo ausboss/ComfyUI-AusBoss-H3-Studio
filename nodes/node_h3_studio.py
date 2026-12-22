@@ -131,7 +131,8 @@ class Run:
         model = self.models["ref_model" if self.studio.mode == REFS else "model"]
         if self.speed() == "pika 6":
             return model, core("KSamplerSelect", sampler_name="lcm")[0], torch.tensor(PIKA_STEPS)
-        model = core("MiniMaxH3SigmaShift", model=model, shift_video=6.0, shift_audio=3.0)[0]
+        # H3's own shift. At 6 the 8 step LoRA often left dark flecks or white scratches in the picture.
+        model = core("MiniMaxH3SigmaShift", model=model, shift_video=12.0, shift_audio=3.0)[0]
         sigmas = core("BasicScheduler", model=model, scheduler="simple", steps=8, denoise=1.0)[0]
         return model, core("KSamplerSelect", sampler_name="res_multistep")[0], sigmas
 
