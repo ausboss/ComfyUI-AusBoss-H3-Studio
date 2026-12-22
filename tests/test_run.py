@@ -61,8 +61,11 @@ class WholeRun(unittest.TestCase):
         comfy.cli_args = types.SimpleNamespace(args=types.SimpleNamespace(disable_metadata=False))
         latest = types.ModuleType("comfy_api.latest")
         latest.InputImpl = types.SimpleNamespace(VideoFromFile=lambda path: path)
+        graph = types.ModuleType("comfy_execution.graph_utils")
+        graph.ExecutionBlocker = type("ExecutionBlocker", (), {"__init__": lambda self, message: None})
         sys.modules.update({"comfy": comfy, "comfy.model_management": Interrupts, "comfy.cli_args": comfy.cli_args,
-                            "comfy_api": types.ModuleType("comfy_api"), "comfy_api.latest": latest})
+                            "comfy_api": types.ModuleType("comfy_api"), "comfy_api.latest": latest,
+                            "comfy_execution": types.ModuleType("comfy_execution"), "comfy_execution.graph_utils": graph})
 
     def setUp(self):
         calls.clear()
@@ -109,6 +112,14 @@ class WholeRun(unittest.TestCase):
     def test_up_to_one_part(self):
         shown = self.run_it(project(project="until", until="aaaa"))["ui"]["ausboss_h3_studio"][0]
         self.assertEqual((self.made(), shown["whole"], shown["subfolder"]), (1, False, "h3_studio/until"))
+
+    def test_the_parts_so_far_are_saved_like_a_finished_video(self):
+        self.run_it(project(project="keep1", until="aaaa"))
+        made = self.made()
+        done = self.run_it(project(project="keep1", until="aaaa", save=True))
+        shown = done["ui"]["ausboss_h3_studio"][0]
+        self.assertEqual((self.made(), shown["whole"], shown["saved"], shown["subfolder"]), (made, False, True, ""))
+        self.assertEqual(type(done["result"][0]).__name__, "ExecutionBlocker")
 
     def test_colours_survive_the_file(self):
         colours = np.zeros((40, 64, 96, 3), dtype=np.float32)

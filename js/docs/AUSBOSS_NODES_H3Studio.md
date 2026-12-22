@@ -17,6 +17,21 @@ Make the next, which carries on from it. Don't like it? Redo it before anything 
 In a hurry, or going to bed? **Make all 4** (or **Make the rest**) makes every part that is left in one go. You can still
 redo any part afterwards.
 
+ComfyUI's own **Run** button does the same as the big button: it makes the next part and stops. Nodes you connect after
+H3 Studio get the video once it is finished.
+
+## Watch it
+
+- **This part** plays one part again and again, so you can judge it.
+- **Play all** plays every part you have made, in order.
+- Click anywhere on the strip under the picture to play from there.
+
+## Save and redo
+
+- The finished video is saved in ComfyUI's output folder by itself.
+- **Save** puts the parts you have so far in that folder as one video.
+- **Redo all** makes new takes of every part you have made. The old takes stay on the arrows.
+
 Do you already have a list like `0-5s she wakes up`, `5-10s she runs`? Paste it into any text box. It fills the parts.
 
 ## Three ways to start

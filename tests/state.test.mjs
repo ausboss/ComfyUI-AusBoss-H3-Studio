@@ -61,9 +61,31 @@ test("a part is never lost over its id", () => {
 test("the next part waits for the one before it", () => {
   const parts = ["aaaa", "bbbb", "cccc", "dddd"].map((id) => ({ id }));
   const at = (...ready) => S.standing(parts, (id) => ready.includes(id));
-  assert.deepEqual(at(), { next: 0, last: -1, missing: 4 });
-  assert.deepEqual(at("aaaa"), { next: 1, last: 0, missing: 3 });
-  assert.deepEqual(at("aaaa", "bbbb", "cccc"), { next: 3, last: 2, missing: 1 });
-  assert.deepEqual(at("aaaa", "cccc", "dddd"), { next: 1, last: 0, missing: 1 });
-  assert.deepEqual(at("aaaa", "bbbb", "cccc", "dddd"), { next: -1, last: -1, missing: 0 });
+  assert.deepEqual(at(), { next: 0, last: -1, missing: 4, made: 0 });
+  assert.deepEqual(at("aaaa"), { next: 1, last: 0, missing: 3, made: 1 });
+  assert.deepEqual(at("aaaa", "bbbb", "cccc"), { next: 3, last: 2, missing: 1, made: 3 });
+  assert.deepEqual(at("aaaa", "cccc", "dddd"), { next: 1, last: 0, missing: 1, made: 1 });
+  assert.deepEqual(at("aaaa", "bbbb", "cccc", "dddd"), { next: -1, last: -1, missing: 0, made: 4 });
+});
+
+test("Run makes one part and stops, and finishes with the last one", () => {
+  const parts = ["aaaa", "bbbb", "cccc"].map((id) => ({ id }));
+  const to = (...ready) => S.runTo(parts, S.standing(parts, (id) => ready.includes(id)));
+  assert.deepEqual(to(), { until: "aaaa" });
+  assert.deepEqual(to("aaaa"), { until: "bbbb" });
+  assert.deepEqual(to("aaaa", "bbbb"), {});
+  assert.deepEqual(to("aaaa", "bbbb", "cccc"), {});
+});
+
+test("Play all goes through the made parts and round again", () => {
+  const parts = ["aaaa", "bbbb", "cccc", "dddd"].map((id) => ({ id }));
+  const next = (id, ...ready) => S.playsNext(parts, id, (one) => ready.includes(one));
+  assert.equal(next("aaaa", "aaaa", "bbbb"), "bbbb");
+  assert.equal(next("aaaa", "aaaa", "cccc"), "cccc");
+  assert.equal(next("cccc", "aaaa", "cccc"), "aaaa");
+  assert.equal(next("", "bbbb"), "bbbb");
+  assert.equal(next("aaaa", "aaaa"), "aaaa");
+  assert.equal(next("aaaa"), "");
+  assert.deepEqual(S.momentAt([5, 5, 5], 7), { index: 1, seconds: 2 });
+  assert.deepEqual(S.momentAt([5, 5], 99), { index: 1, seconds: 5 });
 });

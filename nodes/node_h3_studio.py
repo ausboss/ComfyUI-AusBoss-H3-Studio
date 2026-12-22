@@ -256,7 +256,7 @@ def join_record(studio, rows, prefix):
     video, song = used_video(studio), studio.song
     mark = digest([
         [row["key"] for row in rows], [media_mark(song["file"]), song["start"], song["level"]] if song else None,
-        bool(video and video["keep_sound"]), "" if len(rows) < len(studio.parts) else prefix,
+        bool(video and video["keep_sound"]), "" if len(rows) < len(studio.parts) and not studio.save else prefix,
     ])
     return project_folder(studio) / f"joined_{mark}.json"
 
@@ -279,7 +279,7 @@ def joined(run, rows, prefix, notes):
 
     studio, folder = run.studio, run.folder
     video, song = used_video(studio), studio.song
-    part_only = len(rows) < len(run.rows)
+    part_only = len(rows) < len(run.rows) and not studio.save
     record = join_record(studio, rows, prefix)
     path = joined_before(record)
     if path:
@@ -393,7 +393,14 @@ class AusBossH3Studio:
 
         prompts = "\n\n".join(f"--- Part {row['index'] + 1} ---\n{part_prompt(project, row)}" for row in rows)
         shown = {**file_of(path), "whole": len(rows) == len(work.rows)}
-        return {"ui": {"ausboss_h3_studio": [shown]}, "result": (InputImpl.VideoFromFile(path), prompts)}
+        shown["saved"] = project.save
+        video = InputImpl.VideoFromFile(path)
+        if not shown["whole"]:
+            # What comes after this node waits for the finished video instead of getting every part on its way there.
+            from comfy_execution.graph_utils import ExecutionBlocker
+
+            video = prompts = ExecutionBlocker(None)
+        return {"ui": {"ausboss_h3_studio": [shown]}, "result": (video, prompts)}
 
     def write(self, project, models):
         """Asks the small text model for one line for each part. Nothing changes until the user takes them."""

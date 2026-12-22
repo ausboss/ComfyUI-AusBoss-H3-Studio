@@ -91,7 +91,29 @@ export function forRun(project, extra = {}) {
 export function standing(parts, isReady) {
   const next = parts.findIndex((part) => !isReady(part.id));
   const missing = parts.filter((part) => !isReady(part.id)).length;
-  return { next, last: next > 0 ? next - 1 : -1, missing };
+  return { next, last: next > 0 ? next - 1 : -1, missing, made: next < 0 ? parts.length : next };
+}
+
+// How far ComfyUI's own Run goes: the next part, and to the end when one part or none is left.
+export function runTo(parts, { next, missing }) {
+  return missing > 1 ? { until: parts[next].id } : {};
+}
+
+// The part that plays after this one: the next that is made, and round to the first again.
+export function playsNext(parts, id, isReady) {
+  const at = parts.findIndex((part) => part.id === id);
+  const order = [...parts.slice(at + 1), ...parts.slice(0, at + 1)];
+  return order.find((part) => isReady(part.id))?.id ?? "";
+}
+
+// Which part a moment of the whole video falls in, and how far into it.
+export function momentAt(lengths, seconds) {
+  let left = Math.max(0, seconds);
+  for (let index = 0; index < lengths.length; index += 1) {
+    if (left < lengths[index] || index === lengths.length - 1) return { index, seconds: Math.min(left, lengths[index]) };
+    left -= lengths[index];
+  }
+  return { index: -1, seconds: 0 };
 }
 
 // A change the parts hang on lets go of kept takes: a kept take would hide it.

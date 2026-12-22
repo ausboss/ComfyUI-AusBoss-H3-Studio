@@ -72,6 +72,7 @@ class Studio:
     tiled: bool = False
     setup: str = ""
     until: str = ""
+    save: bool = False  # Save the parts so far like a finished video.
     task: str = "make"
     pictures: list = field(default_factory=list)
     video: dict | None = None
@@ -162,6 +163,7 @@ def read_studio(text):
         tiled=bool(data.get("tiled")),
         setup=_text(data.get("setup"), 100000),
         until=_text(data.get("until"), 24),
+        save=bool(data.get("save")),
         task=_one_of(data.get("task"), ("make", "write"), "make"),
         pictures=[picture for picture in pictures if picture],
         video=_media(data.get("video"), VIDEO_JOBS, MOVES),

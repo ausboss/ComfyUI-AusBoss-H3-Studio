@@ -50,12 +50,20 @@ class Studio {
     this.project = S.readProject(this.store.value);
     this.once = {}; // What one run is told besides the project: how far to go, or to write the parts.
     this.plan = null;
-    this.shown = ""; // The part in the player, or "" for the whole video.
+    this.shown = ""; // The part in the player, or "" for the finished video.
+    this.all = Boolean(this.project.result?.whole); // Plays the parts one after the other instead of one of them again and again.
     this.making = null;
     this.busy = false;
     this.draft = null;
     this.more = false;
     this.rows = new Map();
+    // ComfyUI's own Run makes the next part and stops, like the panel's big button. An exported workflow makes the whole video.
+    this.store.beforeQueued = () => {
+      if (this.asked) return;
+      this.once = S.runTo(this.project.parts, this.standing());
+      this.onePart = Boolean(this.once.until);
+    };
+    this.store.afterQueued = () => { if (!this.asked) this.once = {}; };
     this.store.serializeValue = () => S.forRun(this.project, { setup: this.setup(), ...this.once });
     this.build();
     if (!this.store.value) this.store.value = JSON.stringify(this.project);
@@ -155,6 +163,7 @@ class Studio {
   async run(once = {}, alone = true) {
     if (once.task !== "write" && this.plan?.problem) { this.say(this.plan.problem, true); return; }
     this.once = once;
+    this.asked = true; // By a button of the panel, which says how far to go.
     this.onePart = Boolean(once.until);
     this.busy = true;
     this.error = "";
@@ -169,6 +178,7 @@ class Studio {
       this.say(`Could not start: ${error?.message ?? error}`, true);
     } finally {
       this.once = {};
+      this.asked = false;
       this.drawFoot();
     }
   }
@@ -214,8 +224,9 @@ class Studio {
     const made = output?.ausboss_h3_studio?.[0];
     if (made) {
       this.project.result = { filename: made.filename, subfolder: made.subfolder, type: made.type, whole: made.whole };
-      // A part made on its own stays in the player, so it is what you judge. The finished video takes its place.
-      if (!this.onePart || !this.shown) this.shown = "";
+      // A part made on its own stays in the player, so it is what you judge. The finished video plays as a whole.
+      if (made.whole && !this.onePart) { this.all = true; this.shown = ""; }
+      if (made.saved) showToast({ detail: `Saved as ${[made.subfolder, made.filename].filter(Boolean).join("/")} in ComfyUI's output folder.`, life: 8000 });
       this.save();
     }
     if (output?.ausboss_h3_studio_draft) {
@@ -360,14 +371,20 @@ class Studio {
 
     this.stage = el("div", "ausboss-h3s-stage");
     this.player = el("video");
-    Object.assign(this.player, { controls: true, loop: true, playsInline: true, preload: "metadata" });
+    Object.assign(this.player, { controls: true, playsInline: true, preload: "metadata" });
     this.player.addEventListener("timeupdate", () => this.drawHead());
+    this.player.addEventListener("ended", () => this.playOn());
+    this.player.addEventListener("loadedmetadata", () => { if (this.seekTo) this.player.currentTime = this.seekTo; this.seekTo = 0; });
+    this.ahead = el("video"); // Never shown: it fetches the part that plays next, so there is no wait between them.
+    Object.assign(this.ahead, { muted: true, preload: "auto" });
     this.preview = el("img");
     this.empty = el("div", "ausboss-h3s-empty");
     this.badge = el("div", "ausboss-h3s-badge");
-    this.whole = compactAction("Whole video", "Play the finished video");
-    this.whole.addEventListener("click", () => this.show(""));
-    this.stage.append(this.empty, this.player, this.preview, this.badge, this.whole);
+    this.plays = this.pills([
+      { value: false, label: "This part", hint: "Plays one part again and again" },
+      { value: true, label: "Play all", hint: "Plays every part you have made, in order" },
+    ], () => this.all, (all) => this.playAll(all));
+    this.stage.append(this.empty, this.player, this.preview, this.badge, this.plays.root);
     this.strip = el("div", "ausboss-h3s-strip");
     this.tiles = el("div", "ausboss-h3s-tiles");
     this.mediaSettings = el("div", "ausboss-h3s-row");
@@ -411,12 +428,16 @@ class Studio {
     this.redoLast.addEventListener("click", () => { const { last } = this.standing(); if (last >= 0) this.redo(this.project.parts[last]); });
     this.rest = compactAction("Make the rest", "Makes every part that is left in one go, then joins them");
     this.rest.addEventListener("click", () => this.run({}, false));
-    this.redoAll = compactAction("Redo all", "New takes of every part. The old ones stay on the part's arrows.");
+    this.redoAll = compactAction("Redo all", "New takes of every part you have made. The old ones stay on each part's arrows.");
     this.redoAll.addEventListener("click", () => {
-      for (const part of this.project.parts) Object.assign(part, { seed: this.newSeed(), pick: "" });
+      const { made, missing } = this.standing();
+      for (const part of this.project.parts.slice(0, made)) Object.assign(part, { seed: this.newSeed(), pick: "" });
       this.save();
-      this.run({}, false);
+      if (missing) this.run({ until: this.project.parts[made - 1].id });
+      else this.run({}, false);
     });
+    this.keep = compactAction("Save", "Saves the parts you have so far as one video in ComfyUI's output folder");
+    this.keep.addEventListener("click", () => { const { made } = this.standing(); if (made) this.run({ until: this.project.parts[made - 1].id, save: true }); });
     this.go = el("button", "ausboss-h3s-go");
     this.go.type = "button";
     this.go.addEventListener("click", () => {
@@ -426,7 +447,7 @@ class Studio {
       if (missing > 1) this.run({ until: this.project.parts[next].id });
       else this.run({}, false);
     });
-    foot.append(this.says, this.redoAll, this.redoLast, this.rest, this.go);
+    foot.append(this.says, this.redoAll, this.keep, this.redoLast, this.rest, this.go);
     this.root.append(top, this.moreBox, body, foot);
 
     this.root.addEventListener("dragover", (event) => {
@@ -608,7 +629,7 @@ class Studio {
     thumb.type = "button";
     thumb.title = "Play this part";
     thumb.append(el("b", "", String(index + 1)));
-    thumb.addEventListener("click", () => this.show(part.id));
+    thumb.addEventListener("click", () => this.show(part.id, 0));
     const side = el("div");
     const tools = el("div", "ausboss-h3s-tools");
     const time = el("span", "ausboss-h3s-time");
@@ -701,7 +722,6 @@ class Studio {
       at += seconds;
       refs.row.classList.toggle("ready", Boolean(plan?.ready) && !making);
       refs.row.classList.toggle("making", making);
-      refs.row.classList.toggle("on", this.shown === part.id);
       const take = plan?.takes.find((one) => one.key === plan.key) ?? null;
       refs.thumb.classList.toggle("blank", !take);
       refs.thumb.style.backgroundImage = take ? `url("${this.takeUrl(take.picture)}")` : "";
@@ -750,10 +770,12 @@ class Studio {
       if (take) segment.style.backgroundImage = `url("${this.takeUrl(take.picture)}")`;
       segment.classList.toggle("ready", Boolean(plan?.ready));
       segment.classList.toggle("making", this.making?.part === part.id);
-      segment.classList.toggle("on", this.shown === part.id);
-      segment.title = part.text || `Part ${index + 1}`;
+      segment.title = `${part.text || `Part ${index + 1}`}\nClick to play from here.`;
       segment.append(el("span", "", `${index + 1} · ${S.clock(at)}`), el("i"));
-      segment.addEventListener("click", () => this.show(part.id));
+      segment.addEventListener("click", (event) => {
+        const box = segment.getBoundingClientRect();
+        this.show(part.id, ((event.clientX - box.left) / box.width) * lengths[index]);
+      });
       items.push(segment);
       at += lengths[index];
       const grip = el("div", "ausboss-h3s-grip");
@@ -802,44 +824,131 @@ class Studio {
     grip.addEventListener("lostpointercapture", end);
   }
 
+  // The finished video is what plays when it still holds the takes on screen.
+  joined() {
+    return this.project.result?.whole && this.plan?.joined && !this.standing().missing ? this.project.result : null;
+  }
+
+  isReady(id) {
+    return Boolean(this.planOf(id)?.ready);
+  }
+
+  // The part under the play head. The finished video runs through all of them.
+  partNow() {
+    if (this.shown) return this.shown;
+    if (!this.playing) return "";
+    return this.project.parts[S.momentAt(this.lengths, this.player.currentTime).index]?.id ?? "";
+  }
+
+  before(id) {
+    const index = this.project.parts.findIndex((part) => part.id === id);
+    return this.lengths.slice(0, Math.max(0, index)).reduce((sum, seconds) => sum + seconds, 0);
+  }
+
   drawHead() {
     if (!this.head) return;
     const total = this.lengths.reduce((sum, seconds) => sum + seconds, 0) || 1;
-    const index = this.project.parts.findIndex((part) => part.id === this.shown);
-    const at = index < 0 ? 0 : this.lengths.slice(0, index).reduce((sum, seconds) => sum + seconds, 0);
+    const now = this.partNow();
     this.head.hidden = this.player.hidden;
-    this.head.style.left = `${Math.min(100, ((at + this.player.currentTime) / total) * 100)}%`;
+    this.head.style.left = `${Math.min(100, (((this.shown ? this.before(this.shown) : 0) + this.player.currentTime) / total) * 100)}%`;
+    const segments = this.strip.querySelectorAll(".ausboss-h3s-seg");
+    this.project.parts.forEach((part, index) => {
+      segments[index]?.classList.toggle("on", part.id === now);
+      this.rows.get(part.id)?.row.classList.toggle("on", part.id === now);
+    });
+    if (!this.making) this.badge.textContent = this.badgeText(now);
   }
 
-  // Puts a part in the player, or the whole video.
-  show(id) {
-    this.shown = id;
+  badgeText(now) {
+    const number = this.project.parts.findIndex((part) => part.id === now) + 1;
+    if (!number) return "The whole video";
+    return this.all ? `Part ${number} of ${this.project.parts.length}` : `Part ${number}`;
+  }
+
+  // Puts a part in the player from a moment in it. With Play all on, the parts after it follow.
+  show(id, seconds = 0) {
+    const whole = this.all && this.joined();
+    const start = whole ? this.before(id) + seconds : seconds;
+    this.shown = whole ? "" : id;
+    this.seekTo = start;
+    const same = this.playing;
     this.drawPlan();
+    if (this.playing === same && this.player.readyState) { this.player.currentTime = start; this.seekTo = 0; }
     if (!this.player.hidden) this.player.play().catch(() => {});
   }
 
+  playAll(all) {
+    const now = this.partNow();
+    const seconds = this.shown ? this.player.currentTime : this.player.currentTime - this.before(now);
+    this.all = all;
+    const id = this.isReady(now) ? now : S.playsNext(this.project.parts, "", (one) => this.isReady(one));
+    if (id) this.show(id, id === now ? Math.max(0, seconds) : 0);
+  }
+
+  // At the end of a clip: round again, or on to the next part that is made.
+  playOn() {
+    const next = this.all && this.shown ? S.playsNext(this.project.parts, this.shown, (id) => this.isReady(id)) : "";
+    if (next && next !== this.shown) {
+      this.holdPicture();
+      this.show(next);
+    } else {
+      this.player.currentTime = 0;
+      this.player.play().catch(() => {});
+    }
+  }
+
+  // Keeps the last picture up while the next part opens, so the join does not blink.
+  holdPicture() {
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = this.player.videoWidth;
+      canvas.height = this.player.videoHeight;
+      canvas.getContext("2d").drawImage(this.player, 0, 0);
+      this.player.poster = canvas.toDataURL("image/jpeg", 0.9);
+    } catch { this.player.removeAttribute("poster"); }
+  }
+
+  takeOf(id) {
+    const plan = id ? this.planOf(id) : null;
+    return plan?.takes.find((one) => one.key === plan.key) ?? null;
+  }
+
   drawStage() {
-    const plan = this.shown ? this.planOf(this.shown) : null;
-    const take = plan?.takes.find((one) => one.key === plan.key) ?? null;
-    const { result } = this.project;
-    const url = take ? this.takeUrl(take.video) : !this.shown && result ? viewUrl(new URLSearchParams({ filename: result.filename, subfolder: result.subfolder ?? "", type: result.type ?? "output" })) : "";
+    const { parts, result } = this.project;
+    const joined = this.all ? this.joined() : null;
+    const made = parts.filter((part) => this.isReady(part.id)).length;
+    if (joined && this.shown) { this.seekTo = this.before(this.shown) + (this.playing ? this.player.currentTime : 0); this.shown = ""; }
+    // A finished video whose parts were changed since plays from its parts.
+    if (!joined && !this.shown && made) this.shown = S.playsNext(parts, "", (id) => this.isReady(id));
+    const take = this.takeOf(this.shown);
+    const file = joined ?? (!this.shown ? result : null);
+    const url = take ? this.takeUrl(take.video) : file ? viewUrl(new URLSearchParams({ filename: file.filename, subfolder: file.subfolder ?? "", type: file.type ?? "output" })) : "";
     if (this.playing !== url) {
+      const going = Boolean(this.playing) && !this.player.paused;
       this.playing = url;
       if (url) this.player.src = url;
       else this.player.removeAttribute("src");
+      if (url && going) this.player.play().catch(() => {});
     }
     const previewing = Boolean(this.making && this.previewUrl);
     this.preview.hidden = !previewing;
     if (previewing) this.preview.src = this.previewUrl;
     this.player.hidden = !url || previewing;
     this.empty.hidden = Boolean(url) || previewing;
-    const number = this.project.parts.findIndex((part) => part.id === this.shown) + 1;
+    const next = this.all && this.shown ? this.takeOf(S.playsNext(parts, this.shown, (id) => this.isReady(id))) : null;
+    const coming = next && next !== take ? this.takeUrl(next.video) : "";
+    if (this.coming !== coming) {
+      this.coming = coming;
+      if (coming) this.ahead.src = coming;
+      else this.ahead.removeAttribute("src");
+    }
+    const number = parts.findIndex((part) => part.id === this.shown) + 1;
     this.empty.textContent = this.making ? this.progress() : number ? `Part ${number} is not made yet` : "Write a line for each part, then make the first one.\nIt plays here.";
-    this.badge.textContent = this.making ? `Part ${this.project.parts.findIndex((part) => part.id === this.making.part) + 1 || ""} · ${this.progress()}`
-      : number ? `Part ${number}` : result && !result.whole ? "The first parts" : "The whole video";
+    this.badge.textContent = this.making ? `Part ${parts.findIndex((part) => part.id === this.making.part) + 1 || ""} · ${this.progress()}` : this.badgeText(this.partNow());
     this.badge.hidden = !url && !previewing;
-    this.whole.hidden = !this.shown || !result || previewing;
-    this.whole.textContent = result?.whole ? "Whole video" : "All so far";
+    this.plays.root.hidden = previewing || made < 2;
+    this.plays.update();
+    this.drawHead();
   }
 
   say(text, bad = false) {
@@ -850,14 +959,14 @@ class Studio {
   drawFoot() {
     const { parts } = this.project;
     // The plan answers a moment after an edit, so a part it does not know yet counts as one to make.
-    const { next, last, missing } = this.standing();
+    const { next, last, missing, made } = this.standing();
     const seconds = this.plan?.parts?.length === parts.length ? this.plan.seconds : parts.reduce((sum, part) => sum + part.seconds, 0);
     const done = !this.busy && Boolean(this.plan?.joined) && !missing;
     this.go.textContent = this.busy ? "Stop" : !parts.length ? "Make the video" : missing ? `Make part ${next + 1}` : done ? "Finished" : "Put it together";
     this.go.disabled = done;
     this.go.classList.toggle("stop", this.busy);
     this.go.title = this.busy ? "Stops here. The parts that are done stay saved." : done ? "The video is in ComfyUI's output folder. Change or redo a part to go on." : missing > 1 ? "Makes this part only, so you can look at it first" : missing ? "Makes this part, then joins the video" : "Every part is made. Joins them into one video";
-    this.redoAll.hidden = this.busy || !parts.length || missing > 0;
+    this.redoAll.hidden = this.keep.hidden = this.busy || !made;
     this.redoLast.hidden = this.busy || last < 0;
     this.redoLast.textContent = `Redo part ${last + 1}`;
     this.rest.hidden = this.busy || missing < 2;
@@ -871,9 +980,9 @@ class Studio {
     else if (this.plan?.problem) text = this.plan.problem;
     else {
       const left = S.duration(this.plan?.minutes);
-      const made = parts.length - missing;
+      const have = parts.length - missing;
       const go = missing ? `${missing} to make${left ? `, ${left}` : ""}.` : "";
-      text = last >= 0 ? `Part ${last + 1} is ready. Redo it, or go on to part ${next + 1}. ${go}` : `${Math.round(seconds)} seconds in ${parts.length} ${parts.length === 1 ? "part" : "parts"}. ${missing ? `${made ? `${made} ready, ` : ""}${missing} to make${left ? `, ${left}` : ""}.` : "All ready."}`;
+      text = last >= 0 ? `Part ${last + 1} is ready. Redo it, or go on to part ${next + 1}. ${go}` : `${Math.round(seconds)} seconds in ${parts.length} ${parts.length === 1 ? "part" : "parts"}. ${missing ? `${have ? `${have} ready, ` : ""}${missing} to make${left ? `, ${left}` : ""}.` : "All ready."}`;
     }
     this.says.textContent = text;
     this.says.title = text;
@@ -884,6 +993,7 @@ class Studio {
     clearTimeout(this.planTimer);
     if (this.previewUrl) URL.revokeObjectURL(this.previewUrl);
     this.player.pause();
+    this.ahead.removeAttribute("src");
     studios.delete(this);
   }
 }

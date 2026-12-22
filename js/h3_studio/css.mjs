@@ -27,7 +27,8 @@ export function ensureStudioCss() {
 .ausboss-h3s-stage:has(>.ausboss-h3s-empty:not([hidden])){background:${T.well};box-shadow:inset 0 0 0 1px ${T.rule}}
 .ausboss-h3s-empty{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;color:${T.label};white-space:pre-line}
 .ausboss-h3s-badge{position:absolute;left:8px;top:8px;padding:4px 7px;border-radius:${RADIUS_XS}px;background:rgba(0,0,0,.66);color:${T.ink};font:600 11px/1 ${FONT_UI};pointer-events:none}
-.ausboss-h3s-stage>.ausboss-compact-action{position:absolute;right:8px;top:8px}
+.ausboss-h3s-stage>.ausboss-h3s-pills{position:absolute;right:8px;top:8px;background:rgba(0,0,0,.66)}
+.ausboss-h3s-pills[hidden]{display:none}
 .ausboss-h3s-strip{position:relative;flex:none;height:46px;display:flex;gap:2px;user-select:none}
 .ausboss-h3s-seg{position:relative;min-width:0;flex:1 1 0;border-radius:${RADIUS_XS}px;background:${T.fill} center/cover no-repeat;cursor:pointer;overflow:hidden;color:${T.ink}}
 .ausboss-h3s-seg::before{content:"";position:absolute;inset:0;background:linear-gradient(transparent 30%,rgba(0,0,0,.72))}
@@ -81,8 +82,8 @@ export function ensureStudioCss() {
 .ausboss-h3s-note{margin-top:4px;color:${T.label};font-size:11px}
 .ausboss-h3s-note:empty{display:none}
 .ausboss-h3s-note.warn{color:${T.warnInk}}
-.ausboss-h3s-foot{display:flex;align-items:center;gap:8px;flex:none;min-height:30px}
-.ausboss-h3s-says{flex:1;min-width:0;color:${T.label};overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.ausboss-h3s-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;flex:none;min-height:30px}
+.ausboss-h3s-says{flex:1 1 170px;min-width:0;color:${T.label};overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .ausboss-h3s-says.bad{color:${T.dangerInk}}
 .ausboss-h3s-go{height:30px;padding:0 16px;border:0;border-radius:${RADIUS_CONTROL}px;background:${T.brand};color:${T.onBrand};font:700 12px/1 ${FONT_UI};cursor:pointer;white-space:nowrap;flex:none}
 .ausboss-h3s-go:hover{filter:brightness(1.1)}
