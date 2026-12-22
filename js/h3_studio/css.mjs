@@ -17,15 +17,15 @@ export function ensureStudioCss() {
 .ausboss-h3s-pills button{border:0;padding:0 10px;border-radius:${RADIUS_XS}px;background:transparent;color:${T.label};font:600 11px/1 ${FONT_UI};cursor:pointer;white-space:nowrap}
 .ausboss-h3s-pills button:hover{color:${T.inkHover}}
 .ausboss-h3s-pills button[aria-pressed=true]{background:${T.brand};color:${T.onBrand}}
-.ausboss-h3s-body{flex:1 1 0;min-height:0;display:grid;grid-template-columns:minmax(0,46fr) minmax(0,54fr);gap:10px}
+.ausboss-h3s-body{flex:1 1 0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .ausboss-h3s-col{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
 .ausboss-h3s-cap{display:flex;align-items:center;gap:8px;flex:none;color:${T.faint};font:600 10px/1 ${FONT_UI};letter-spacing:.1em;text-transform:uppercase}
 .ausboss-h3s-cap::after{content:"";flex:1;height:1px;background:${T.rule};order:1}
 .ausboss-h3s-cap>.ausboss-compact-action{order:2;text-transform:none;letter-spacing:0}
-.ausboss-h3s-stage{position:relative;flex:1 1 0;min-height:150px;border-radius:${RADIUS_CONTROL}px;background:#000;overflow:hidden}
+.ausboss-h3s-stage{position:relative;flex:1 1 0;min-height:150px;max-height:calc((50cqw - 14px) / var(--h3s-shape,1.75));border-radius:${RADIUS_CONTROL}px;background:#000;overflow:hidden}
 .ausboss-h3s-stage video,.ausboss-h3s-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.ausboss-h3s-stage [hidden]{display:none}
-.ausboss-h3s-empty{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;color:${T.faint}}
+.ausboss-h3s-stage:has(>.ausboss-h3s-empty:not([hidden])){background:${T.well};box-shadow:inset 0 0 0 1px ${T.rule}}
+.ausboss-h3s-empty{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;color:${T.label};white-space:pre-line}
 .ausboss-h3s-badge{position:absolute;left:8px;top:8px;padding:4px 7px;border-radius:${RADIUS_XS}px;background:rgba(0,0,0,.66);color:${T.ink};font:600 11px/1 ${FONT_UI};pointer-events:none}
 .ausboss-h3s-stage>.ausboss-compact-action{position:absolute;right:8px;top:8px}
 .ausboss-h3s-strip{position:relative;flex:none;height:46px;display:flex;gap:2px;user-select:none}
@@ -41,6 +41,8 @@ export function ensureStudioCss() {
 .ausboss-h3s-head{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:${T.inkHover};pointer-events:none;z-index:3}
 .ausboss-h3s textarea,.ausboss-h3s-field{width:100%;border:1px solid transparent;border-radius:${RADIUS_CONTROL}px;background:${T.fill};color:${T.ink};font:12px/1.4 ${FONT_UI};padding:6px 8px;resize:none;outline:none}
 .ausboss-h3s-field{height:26px;padding:0 8px}
+.ausboss-h3s-heard{display:flex;align-items:center;flex:1 1 160px;min-width:0;padding-left:8px;border-radius:${RADIUS_CONTROL}px;background:${T.fill};color:${T.label};font:600 11px/1 ${FONT_UI}}
+.ausboss-h3s-heard .ausboss-h3s-field{flex:1;width:0;background:transparent}
 .ausboss-h3s textarea::placeholder,.ausboss-h3s-field::placeholder{color:${T.faint}}
 .ausboss-h3s textarea:focus,.ausboss-h3s-field:focus,.ausboss-h3s select:focus-visible{outline:2px solid ${T.brand};outline-offset:-1px}
 .ausboss-h3s select{height:24px;border:1px solid transparent;border-radius:${RADIUS_CONTROL}px;background:${T.fill} ${SELECT_CHEVRON} no-repeat right 7px center;color:${T.ink};font:600 11px/1 ${FONT_UI};padding:0 20px 0 7px;appearance:none;cursor:pointer;outline:none;min-width:0}
@@ -64,9 +66,11 @@ export function ensureStudioCss() {
 .ausboss-h3s-part.ready{border-left-color:${T.brand}}
 .ausboss-h3s-part.making{border-left-color:${T.warn}}
 .ausboss-h3s-part.on{background:rgba(255,255,255,.075)}
-.ausboss-h3s-part textarea{background:${T.card};min-height:42px}
+.ausboss-h3s-part textarea{background:${T.card};min-height:42px;max-height:112px;field-sizing:content}
 .ausboss-h3s-thumb{position:relative;height:100%;min-height:62px;border:0;padding:0;border-radius:${RADIUS_XS}px;background:${T.well} center/cover no-repeat;color:${T.ink};cursor:pointer;overflow:hidden}
 .ausboss-h3s-thumb b{position:absolute;left:4px;top:4px;padding:3px 5px;border-radius:${RADIUS_XS}px;background:rgba(0,0,0,.66);font:700 10px/1 ${FONT_UI}}
+.ausboss-h3s-thumb.blank{background:${T.fill}}
+.ausboss-h3s-thumb.blank b{inset:0;display:grid;place-items:center;background:none;color:${T.faint};font-size:20px}
 .ausboss-h3s-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px;min-height:24px}
 .ausboss-h3s-time{color:${T.ink};font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ausboss-h3s-tools .ausboss-scrub{height:24px}
@@ -96,7 +100,7 @@ export function ensureStudioCss() {
 @container (max-width:719px){
   .ausboss-h3s-body{display:flex;flex-direction:column;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:${T.fillHover} transparent}
   .ausboss-h3s-col{flex:none}
-  .ausboss-h3s-stage{flex:none;height:220px}
+  .ausboss-h3s-stage{flex:none;height:220px;max-height:none}
   .ausboss-h3s-list{flex:none;overflow:visible}
 }
 `;

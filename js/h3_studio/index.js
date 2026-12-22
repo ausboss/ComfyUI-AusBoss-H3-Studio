@@ -20,7 +20,7 @@ import * as S from "./state.mjs";
 
 const NODE_CLASS = "AUSBOSS_NODES_H3Studio";
 const EVENT = "ausboss.h3_studio";
-const OPENS_AT = [1120, 860];
+const OPENS_AT = [1240, 800];
 const MIN_WIDTH = 460;
 const MIN_HEIGHT = 560;
 const PLAN_DELAY = 250;
@@ -122,6 +122,7 @@ class Studio {
         const plan = await reply.json();
         if (turn !== this.planTurn) return;
         this.plan = plan.error ? { ...(this.plan ?? { parts: [], prompts: [] }), problem: plan.error } : plan;
+        if (this.plan.width && this.plan.height) this.stage.style.setProperty("--h3s-shape", (this.plan.width / this.plan.height).toFixed(3));
       } catch {
         if (turn !== this.planTurn) return;
         this.plan = { parts: [], prompts: [], problem: "The server did not answer. Is ComfyUI still running?" };
@@ -369,10 +370,13 @@ class Studio {
     storyCap.append(this.writeButton);
     this.story = this.area("Who or what is in it, where it is, what the light is like. Every part gets this.", 3, (story) => this.change({ story }));
     const heard = el("div", "ausboss-h3s-row");
-    this.sound = this.field("Sound, like rain on a window", "What you hear the whole way through", (sound) => this.change({ sound }));
-    this.music = this.field("Music, like a slow piano. Empty for none", "The music H3 makes", (music) => this.change({ music }));
-    for (const field of [this.sound, this.music]) { field.style.flex = "1 1 160px"; field.style.width = "0"; }
-    heard.append(this.sound, this.music);
+    this.sound = this.field("Like rain on a window", "What you hear the whole way through", (sound) => this.change({ sound }));
+    this.music = this.field("None. Like a slow piano", "The music H3 makes", (music) => this.change({ music }));
+    for (const [name, field] of [["Sound", this.sound], ["Music", this.music]]) {
+      const label = el("label", "ausboss-h3s-heard");
+      label.append(el("span", "", name), field);
+      heard.append(label);
+    }
     this.draftBox = el("div", "ausboss-h3s-draft");
     this.draftBox.hidden = true;
     const partsCap = el("div", "ausboss-h3s-cap", "Parts");
@@ -680,6 +684,7 @@ class Studio {
       refs.row.classList.toggle("making", making);
       refs.row.classList.toggle("on", this.shown === part.id);
       const take = plan?.takes.find((one) => one.key === plan.key) ?? null;
+      refs.thumb.classList.toggle("blank", !take);
       refs.thumb.style.backgroundImage = take ? `url("${this.takeUrl(take.picture)}")` : "";
       const place = S.takePlace(plan);
       refs.takes.hidden = !place.of;
@@ -809,7 +814,7 @@ class Studio {
     this.player.hidden = !url || previewing;
     this.empty.hidden = Boolean(url) || previewing;
     const number = this.project.parts.findIndex((part) => part.id === this.shown) + 1;
-    this.empty.textContent = this.making ? this.progress() : number ? `Part ${number} is not made yet` : "Your video plays here";
+    this.empty.textContent = this.making ? this.progress() : number ? `Part ${number} is not made yet` : "Write a line for each part, then press Make the video.\nIt plays here.";
     this.badge.textContent = this.making ? `Part ${this.project.parts.findIndex((part) => part.id === this.making.part) + 1 || ""} · ${this.progress()}`
       : number ? `Part ${number}` : result && !result.whole ? "The first parts" : "The whole video";
     this.badge.hidden = !url && !previewing;
@@ -823,8 +828,9 @@ class Studio {
 
   drawFoot() {
     const { parts } = this.project;
-    const missing = this.plan?.parts?.filter((part) => !part.ready).length ?? parts.length;
-    const seconds = this.plan?.seconds ?? this.total ?? 0;
+    // The plan answers a moment after an edit, so a part it does not know yet counts as one to make.
+    const missing = parts.filter((part) => !this.planOf(part.id)?.ready).length;
+    const seconds = this.plan?.parts?.length === parts.length ? this.plan.seconds : parts.reduce((sum, part) => sum + part.seconds, 0);
     const done = !this.busy && Boolean(this.plan?.joined) && !missing;
     this.go.textContent = this.busy ? "Stop" : missing || !parts.length ? "Make the video" : done ? "Finished" : "Put it together";
     this.go.disabled = done;

@@ -1,5 +1,5 @@
 {
-  "id": "273c22c6-9ae8-401f-bc38-83ac4a064172",
+  "id": "b22634ec-43f0-4685-bdab-ab027d62b228",
   "revision": 0,
   "last_node_id": 12,
   "last_link_id": 10,
@@ -726,8 +726,8 @@
         60
       ],
       "size": [
-        1120,
-        900
+        1240,
+        830
       ],
       "flags": {},
       "order": 10,
@@ -812,11 +812,11 @@
         "Node name for S&R": "AUSBOSS_NODES_H3Studio"
       },
       "widgets_values": [
-        "{\"v\":1,\"project\":\"\",\"mode\":\"words\",\"shape\":\"wide\",\"size\":\"draft\",\"story\":\"A small round orange robot with a glossy black face and two bright blue eyes, in a wooden workshop. Steady daylight comes in from a big window. Warm, cinematic, sharp detail.\",\"sound\":\"Quiet workshop, small motors and metal feet on wood\",\"music\":\"\",\"look\":\"\",\"seed\":1,\"speed\":\"auto\",\"tiled\":false,\"pictures\":[],\"video\":null,\"voice\":null,\"song\":null,\"parts\":[{\"id\":\"wake\",\"text\":\"The robot lies on the workbench, its eyes light up and it slowly lifts its head and looks around.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"climb\",\"text\":\"It climbs down a rope from the workbench to the wooden floor, a little clumsy.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"},{\"id\":\"door\",\"text\":\"It walks across the floor to a wooden door and pushes it wide open. Bright daylight falls in.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"yard\",\"text\":\"Outside, the robot steps out into a sunny green yard, looks up at the sky and spreads its arms.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"}],\"result\":null}",
+        "{\"v\":1,\"project\":\"\",\"mode\":\"words\",\"shape\":\"wide\",\"size\":\"draft\",\"story\":\"A tiny orange robot with a big round head, a black glass face with two glowing blue eyes and a thin antenna, in a wooden log cabin workshop. Live action. Steady, even daylight from a window, shallow focus.\",\"sound\":\"Tiny motors, small feet on wood, a quiet cabin\",\"music\":\"\",\"look\":\"\",\"seed\":1,\"speed\":\"auto\",\"tiled\":false,\"pictures\":[],\"video\":null,\"voice\":null,\"song\":null,\"parts\":[{\"id\":\"wake\",\"text\":\"The robot wakes up on a workbench, lifts its head and blinks its two blue eyes.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"climb\",\"text\":\"The edge of the workbench, the robot climbs down a hanging cable to the floor, the camera follows it down.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"},{\"id\":\"door\",\"text\":\"The robot walks across the floor and pushes the wooden door open to a sunny green garden.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"yard\",\"text\":\"A wide low shot in the sunny green garden, facing the open door of the same log cabin. The robot walks out through the doorway toward the camera, stops beside a tall sunflower and looks up at it.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"}],\"result\":null}",
         "h3_studio"
       ],
       "widgets_values_named": {
-        "studio": "{\"v\":1,\"project\":\"\",\"mode\":\"words\",\"shape\":\"wide\",\"size\":\"draft\",\"story\":\"A small round orange robot with a glossy black face and two bright blue eyes, in a wooden workshop. Steady daylight comes in from a big window. Warm, cinematic, sharp detail.\",\"sound\":\"Quiet workshop, small motors and metal feet on wood\",\"music\":\"\",\"look\":\"\",\"seed\":1,\"speed\":\"auto\",\"tiled\":false,\"pictures\":[],\"video\":null,\"voice\":null,\"song\":null,\"parts\":[{\"id\":\"wake\",\"text\":\"The robot lies on the workbench, its eyes light up and it slowly lifts its head and looks around.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"climb\",\"text\":\"It climbs down a rope from the workbench to the wooden floor, a little clumsy.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"},{\"id\":\"door\",\"text\":\"It walks across the floor to a wooden door and pushes it wide open. Bright daylight falls in.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"yard\",\"text\":\"Outside, the robot steps out into a sunny green yard, looks up at the sky and spreads its arms.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"}],\"result\":null}",
+        "studio": "{\"v\":1,\"project\":\"\",\"mode\":\"words\",\"shape\":\"wide\",\"size\":\"draft\",\"story\":\"A tiny orange robot with a big round head, a black glass face with two glowing blue eyes and a thin antenna, in a wooden log cabin workshop. Live action. Steady, even daylight from a window, shallow focus.\",\"sound\":\"Tiny motors, small feet on wood, a quiet cabin\",\"music\":\"\",\"look\":\"\",\"seed\":1,\"speed\":\"auto\",\"tiled\":false,\"pictures\":[],\"video\":null,\"voice\":null,\"song\":null,\"parts\":[{\"id\":\"wake\",\"text\":\"The robot wakes up on a workbench, lifts its head and blinks its two blue eyes.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"climb\",\"text\":\"The edge of the workbench, the robot climbs down a hanging cable to the floor, the camera follows it down.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"},{\"id\":\"door\",\"text\":\"The robot walks across the floor and pushes the wooden door open to a sunny green garden.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"yard\",\"text\":\"A wide low shot in the sunny green garden, facing the open door of the same log cabin. The robot walks out through the doorway toward the camera, stops beside a tall sunflower and looks up at it.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"}],\"result\":null}",
         "filename_prefix": "h3_studio"
       },
       "color": "#14424d",
@@ -826,7 +826,7 @@
       "id": 12,
       "type": "AUSBOSS_NODES_WorkflowNote",
       "pos": [
-        2110,
+        2230,
         60
       ],
       "size": [
@@ -963,7 +963,7 @@
       "bounding": [
         900,
         -20,
-        1160,
+        1280,
         1120
       ],
       "color": "#1d5560",
@@ -973,7 +973,7 @@
       "id": 3,
       "title": "3 · Guide",
       "bounding": [
-        2090,
+        2210,
         -20,
         600,
         1120
@@ -987,8 +987,8 @@
     "ds": {
       "scale": 0.75,
       "offset": [
-        -860,
-        90
+        -880,
+        60
       ]
     }
   },
