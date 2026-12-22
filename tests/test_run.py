@@ -97,6 +97,18 @@ class WholeRun(unittest.TestCase):
         self.assertNotEqual(self.run_it(json.dumps(again))["result"][0], path)
         self.assertEqual(self.made(), 1)
 
+    def test_the_panel_shows_the_seed_of_the_take_on_screen(self):
+        first = json.loads(project(project="seeds", seed=5))
+        self.run_it(json.dumps(first))
+        report = N.plan_report(json.dumps(first))["parts"]
+        self.assertEqual([part["seed"] for part in report], [5, 6])
+        again = json.loads(json.dumps(first))
+        again["parts"][0]["seed"] = 77
+        self.assertEqual(N.plan_report(json.dumps(again))["parts"][0]["seed"], 77)
+        # Going back to the old take shows the seed it was made with.
+        again["parts"][0]["pick"] = report[0]["key"]
+        self.assertEqual(N.plan_report(json.dumps(again))["parts"][0]["seed"], 5)
+
     def test_only_the_models_a_run_needs(self):
         node = N.AusBossH3Studio()
         nothing = dict.fromkeys(N.MODEL_INPUTS)

@@ -89,6 +89,15 @@ class Plan(unittest.TestCase):
         self.assertTrue(rows[1]["kept"])
         self.assertTrue(rows[2]["ready"])  # Made from that very take before.
 
+    def test_a_new_shot_starts_from_fewer_frames(self):
+        project = studio()
+        project.parts[1].cut = True
+        rows = P.plan(project, self.folder)
+        self.assertEqual([row["carry"] for row in rows], [0, P.CARRY_CUT, P.CARRY])
+        self.assertEqual(rows[1]["length"], P.plan(studio(), self.folder)[1]["length"])  # The part itself runs as long.
+        project.parts[1].text = " "  # With no words there is no new view to cut to.
+        self.assertEqual(P.plan(project, self.folder)[1]["carry"], P.CARRY)
+
     def test_a_new_shot_with_references_stands_alone(self):
         words = {"mode": "refs", "pictures": [{"file": "a.png", "job": "person"}]}
         project = studio(**words)
@@ -141,7 +150,7 @@ class Prompt(unittest.TestCase):
         first, second, _ = self.prompts(project)
         self.assertTrue(first.startswith("integrated_multimodal_description: [Shot 1] A robot in a workshop. It wakes up.\n\n"))
         self.assertIn("overall_soundscape: Rain.\n\nnon_diegetic_music: slow piano.", first)
-        self.assertIn("\n[Shot 2] At 00:01.625, the camera cuts to a new view. It climbs down", second)
+        self.assertIn("\n[Shot 2] At 00:00.208, the camera cuts to a new view. It climbs down", second)
         self.assertEqual(W.new_shot("The street, a bus passes"), "the camera cuts to the street, a bus passes.")
         self.assertEqual(W.new_shot("A close-up of its hand"), "the camera cuts to a close-up of its hand.")
 

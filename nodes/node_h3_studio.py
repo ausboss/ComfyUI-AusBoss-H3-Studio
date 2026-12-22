@@ -442,6 +442,8 @@ def plan_report(text, prefix="h3_studio"):
             {
                 "id": row["id"], "at": round(row["at"] / FPS, 3), "seconds": round(row["length"] / FPS, 3), "ready": row["ready"],
                 "why": row["why"], "key": row["key"], "kept": row["kept"], "jumps": row["jumps"], "takes": takes,
+                # The number behind what is on screen: the kept take's own, or the one the next take is made with.
+                "seed": next((take["seed"] for take in takes if row["kept"] and take["key"] == row["key"]), row["seed"]),
             }
         )
     try:

@@ -6,7 +6,7 @@ import re
 
 from ._h3_prompt_helpers import write_prompt
 from ._h3_script_helpers import FRAME_WORDS, LOOKS, lower_first
-from ._studio_plan import CARRY_SECONDS, EDIT, FPS, KEEP, REFS, START, SWAP, has_line, part_pictures, used_video
+from ._studio_plan import EDIT, FPS, KEEP, REFS, START, SWAP, has_line, part_pictures, used_video
 
 CUT_TO = re.compile(r"^\s*(?:hard\s+)?cut\s+to\b\s*:?\s*", re.I)
 A_PLACE = re.compile(r"^(?:the|an?)\s[^,.!?]{1,40},", re.I)  # "The street, a bus passes"
@@ -38,7 +38,8 @@ def words_prompt(studio, row, pictures=0, ends=False):
     shots = 1
     if row["part"].cut and row["follows"] and text:
         # The part opens on the end of the one before, so its new shot starts right after that.
-        scene = f"[Shot 1] {story}\n[Shot 2] At 00:{CARRY_SECONDS:06.3f}, {new_shot(text)}"
+        start = row["carry"] / FPS
+        scene = f"[Shot 1] {story}\n[Shot 2] At 00:{start:06.3f}, {new_shot(text)}"
         shots = 2
     else:
         scene = " ".join(part for part in ("[Shot 1]", story, sentence(text)) if part)

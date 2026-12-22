@@ -63,6 +63,9 @@ finished video.
 
 - **Redo** makes a new take of that part. The arrows go back and forth between takes, and the one you leave on screen is
   the one in the video.
+- **Seed** on a part is the number behind the take on screen. The same seed and words make the same take again, so note
+  it down if you like one. Type another number for another take, or press **Redo** for a random one.
+- An empty **Seed** follows the one under **More**: part 1 uses that number, part 2 the next one up, and so on.
 - Change a line and only that part is made again, with the parts that carry on from it. A new shot in References stands
   alone, so changing the part before it does not touch it.
 - Go back to the old words and the old take comes back. Nothing is made twice.
@@ -78,12 +81,14 @@ part. You read them first and pick **Use these**.
 - **The person changes over time.** Put the hair and clothes in The whole video, or use References with a picture.
 - **The light flickers.** Say where steady light comes from, like *steady daylight from a window*, and redo the first
   part that flickers.
+- **Thin lines or scratches over the picture.** Press **Redo** on that part.
 - **It cuts where you did not ask.** The line goes somewhere the camera cannot see yet. Turn **New shot** on for it.
 - **It runs out of memory at the end of a part.** Turn **Low memory** on under **More**.
 
 ## Technical details
 
 - A part that carries on starts from the last 39 frames (1.6 seconds) of the one before, picture and sound.
+  A new shot starts from 5 frames, enough to keep the people and the place.
 - H3 makes lengths in steps of 17 frames at 24 a second, so 5 seconds can come out as 5.2. A part runs up to 15 seconds,
   or 13.4 when it carries on.
 - Draft is 832 × 480 and Full is 1344 × 768 for a wide video.

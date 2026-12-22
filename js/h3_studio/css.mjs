@@ -67,7 +67,10 @@ export function ensureStudioCss() {
 .ausboss-h3s-part.ready{border-left-color:${T.brand}}
 .ausboss-h3s-part.making{border-left-color:${T.warn}}
 .ausboss-h3s-part.on{background:rgba(255,255,255,.075)}
-.ausboss-h3s-hears{display:flex;align-items:center;margin-top:3px;padding-left:8px;color:${T.label};font:600 11px/1 ${FONT_UI}}
+.ausboss-h3s-under{display:flex;gap:6px}
+.ausboss-h3s-hears.seed{flex:none;padding-left:0}
+.ausboss-h3s-hears.seed .ausboss-h3s-field{flex:none;width:92px}
+.ausboss-h3s-hears{flex:1;min-width:0;display:flex;align-items:center;margin-top:3px;padding-left:8px;color:${T.label};font:600 11px/1 ${FONT_UI}}
 .ausboss-h3s-hears .ausboss-h3s-field{flex:1;width:0;height:22px;background:transparent;font-size:11px}
 .ausboss-h3s-part textarea{background:${T.card};min-height:42px;max-height:112px;field-sizing:content}
 .ausboss-h3s-thumb{position:relative;height:100%;min-height:62px;border:0;padding:0;border-radius:${RADIUS_XS}px;background:${T.well} center/cover no-repeat;color:${T.ink};cursor:pointer;overflow:hidden}

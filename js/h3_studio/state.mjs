@@ -150,6 +150,13 @@ export function movePart(project, id, step) {
   return true;
 }
 
+// A typed seed: a whole number, null for an empty box (the part counts on from the video's own seed), or undefined.
+export function readSeed(text) {
+  const words = String(text).trim();
+  if (!words) return null;
+  return /^\d{1,16}$/.test(words) && Number.isSafeInteger(Number(words)) ? Number(words) : undefined;
+}
+
 // ◀ and ▶ on a part: the take to show next, or "" at the end. Takes come oldest first.
 export function stepTake(plan, step) {
   const takes = (plan?.takes ?? []).filter((take) => take.fits);

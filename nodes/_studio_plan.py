@@ -18,7 +18,8 @@ import re
 
 FPS = 24
 CARRY = 39  # The frames a part starts on: the end of the one before.
-CARRY_SECONDS = CARRY / FPS
+# A new shot only needs to see who and what was there. Given all 39, H3 often drew thin lines over the new view.
+CARRY_CUT = 5
 LONGEST = 362  # H3 was trained up to this many frames.
 SHORTEST_SECONDS = 3
 LONGEST_SECONDS = 15
@@ -296,7 +297,7 @@ def plan(studio, folder, mark=lambda name: name, own=None):
         last = index == len(studio.parts) - 1
         follows = index > 0 and not (part.cut and studio.mode == REFS)
         keeps = index == 0 and video is not None and video["job"] == KEEP
-        carry = CARRY if follows or keeps else 0
+        carry = CARRY_CUT if follows and part.cut and part.text.strip() else CARRY if follows or keeps else 0
         frames = frames_for(part.seconds, carry)
         seed = part.seed if part.seed is not None else (studio.seed + index) % 2**63
         recipe = {**shared, "sound": part.sound or studio.sound, "text": part.text, "cut": part.cut and index > 0, "frames": frames, "seed": seed}
