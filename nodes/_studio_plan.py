@@ -1,0 +1,362 @@
+"""What a studio project asks for, and which of its parts are already made.
+
+The panel keeps a project as one piece of JSON. This reads it, works out how
+long each part runs on H3's grid, and gives every part a key made from
+everything that shapes it. A part whose key has a saved take is not made
+again. Plain Python, so the tests run without a server.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+
+FPS = 24
+CARRY = 39  # The frames a part starts on: the end of the one before.
+CARRY_SECONDS = CARRY / FPS
+LONGEST = 362  # H3 was trained up to this many frames.
+SHORTEST_SECONDS = 3
+LONGEST_SECONDS = 15
+MOST_PARTS = 24
+MOST_PICTURES = 9
+MOST_TEXT = 8000
+
+WORDS, START, REFS = "words", "start", "refs"
+MODES = (WORDS, START, REFS)
+
+SIZES = {
+    "draft": {"wide": (832, 480), "tall": (480, 832), "square": (640, 640)},
+    "full": {"wide": (1344, 768), "tall": (768, 1344), "square": (1024, 1024)},
+}
+AREAS = {"draft": 832 * 480, "full": 1344 * 768}
+
+PICTURE_JOBS = ("person", "character sheet", "place", "outfit", "thing", "style", "start on it", "end on it")
+MOVES, SWAP, EDIT, KEEP = "copy its moves", "swap the person", "change something", "keep going"
+VIDEO_JOBS = (MOVES, SWAP, EDIT, KEEP)
+READS_ALONG = (MOVES, SWAP, EDIT)  # Each part watches its own stretch of the video.
+SPEEDS = ("auto", "turbo 8", "pika 6")
+
+ID = re.compile(r"[a-z0-9]{4,24}")
+KEY = re.compile(r"[0-9a-f]{16}")
+
+
+@dataclass
+class Part:
+    id: str
+    text: str = ""
+    seconds: float = 5.0
+    cut: bool = False
+    seed: int | None = None
+    pick: str = ""
+
+
+@dataclass
+class Studio:
+    project: str = ""
+    mode: str = WORDS
+    shape: str = "wide"
+    size: str = "full"
+    story: str = ""
+    sound: str = ""
+    music: str = ""
+    look: str = ""
+    seed: int = 1
+    speed: str = "auto"
+    tiled: bool = False
+    setup: str = ""
+    until: str = ""
+    task: str = "make"
+    pictures: list = field(default_factory=list)
+    video: dict | None = None
+    voice: dict | None = None
+    song: dict | None = None
+    parts: list = field(default_factory=list)
+
+
+def _text(value, most=MOST_TEXT):
+    return str(value or "")[:most]
+
+
+def _number(value, low, high, otherwise):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return otherwise
+    return min(max(number, low), high) if math.isfinite(number) else otherwise
+
+
+def _one_of(value, choices, otherwise):
+    return value if value in choices else otherwise
+
+
+def _seed(value):
+    try:
+        return int(value) % 2**63 if value not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _media(value, jobs=(), otherwise=""):
+    """One picture, video or sound of the project, or None."""
+    if not isinstance(value, dict) or not _text(value.get("file"), 400).strip():
+        return None
+    return {
+        "file": _text(value["file"], 400).strip(),
+        "job": _one_of(value.get("job"), jobs, otherwise),
+        "start": _number(value.get("start"), 0, 86400, 0.0),
+        "end": _number(value.get("end"), 0, 86400, 0.0),
+        "level": _number(value.get("level"), 0, 1, 0.5),
+        "keep_sound": bool(value.get("keep_sound")),
+    }
+
+
+def read_studio(text):
+    """The project a panel saved. Anything odd falls back to its default."""
+    try:
+        data = json.loads(text) if str(text or "").strip() else {}
+    except (TypeError, ValueError) as error:
+        raise ValueError("The studio's saved project could not be read. Add the node again to start a new one.") from error
+    if not isinstance(data, dict):
+        data = {}
+    parts, seen = [], set()
+    for row in list(data.get("parts") or [])[:MOST_PARTS]:
+        if not isinstance(row, dict) or not ID.fullmatch(str(row.get("id", ""))) or row["id"] in seen:
+            continue
+        seen.add(row["id"])
+        pick = str(row.get("pick") or "")
+        parts.append(
+            Part(
+                id=row["id"],
+                text=_text(row.get("text")).strip(),
+                seconds=_number(row.get("seconds"), SHORTEST_SECONDS, LONGEST_SECONDS, 5.0),
+                cut=bool(row.get("cut")),
+                seed=_seed(row.get("seed")),
+                pick=pick if KEY.fullmatch(pick) else "",
+            )
+        )
+    project = str(data.get("project") or "")
+    pictures = [_media(row, PICTURE_JOBS, "person") for row in list(data.get("pictures") or [])[:MOST_PICTURES]]
+    return Studio(
+        project=project if ID.fullmatch(project) else "",
+        mode=_one_of(data.get("mode"), MODES, WORDS),
+        shape=_one_of(data.get("shape"), ("wide", "tall", "square", "own"), "wide"),
+        size=_one_of(data.get("size"), tuple(SIZES), "full"),
+        story=_text(data.get("story")).strip(),
+        sound=_text(data.get("sound"), 1000).strip(),
+        music=_text(data.get("music"), 1000).strip(),
+        look=_text(data.get("look"), 60).strip(),
+        seed=_seed(data.get("seed")) or 0,
+        speed=_one_of(data.get("speed"), SPEEDS, "auto"),
+        tiled=bool(data.get("tiled")),
+        setup=_text(data.get("setup"), 100000),
+        until=_text(data.get("until"), 24),
+        task=_one_of(data.get("task"), ("make", "write"), "make"),
+        pictures=[picture for picture in pictures if picture],
+        video=_media(data.get("video"), VIDEO_JOBS, MOVES),
+        voice=_media(data.get("voice")),
+        song=_media(data.get("song")),
+        parts=parts,
+    )
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def frames_for(seconds, carry):
+    """H3's nearest length: 5 frames plus steps of 17, the carried ones included."""
+    frames = max(1, round((seconds * FPS + carry - 5) / 17)) * 17 + 5
+    while frames - carry < CARRY:  # The next part starts on this many of its frames.
+        frames += 17
+    return min(frames, LONGEST)
+
+
+def shape_of(studio, own=None):
+    """(width, height), on the grid of 32 H3 works in. own is the shape of the first picture or the video."""
+    if studio.shape != "own":
+        return SIZES[studio.size][studio.shape]
+    if not own:
+        return SIZES[studio.size]["wide"]
+    ratio = min(max(own[0] / own[1], 0.4), 2.5)
+    height = math.sqrt(AREAS[studio.size] / ratio)
+    return max(320, round(height * ratio / 32) * 32), max(320, round(height / 32) * 32)
+
+
+def used_pictures(studio):
+    """The pictures this mode shows H3. Words only shows none, and a start picture mode shows two at most."""
+    if studio.mode == WORDS:
+        return []
+    return studio.pictures[:2] if studio.mode == START else studio.pictures
+
+
+def part_pictures(studio, index):
+    """{number: picture} for one part of a References video: the ones it names with @1, and the ones that count for
+    every part. So a part never shows H3 a thing it has no words for, and changing a picture only remakes its parts."""
+    numbered = dict(enumerate(studio.pictures, 1))
+    named = {int(number) for number in re.findall(r"@(\d)\b", f"{studio.story} {studio.parts[index].text}")}
+    anywhere = {int(number) for number in re.findall(r"@(\d)\b", " ".join([studio.story, *(part.text for part in studio.parts)]))}
+    people = [number for number, picture in numbered.items() if picture["job"] in ("person", "character sheet")]
+    swaps = studio.video is not None and studio.video["job"] == SWAP
+    chosen = set()
+    for number, picture in numbered.items():
+        job = picture["job"]
+        if job == "start on it":
+            use = index == 0
+        elif job == "end on it":
+            use = index == len(studio.parts) - 1
+        elif number in named or job == "style":
+            use = True
+        elif job in ("person", "character sheet"):
+            use = swaps or (number == people[0] and not named & set(people))
+        else:
+            use = job == "place" and number not in anywhere
+        if use:
+            chosen.add(number)
+    return {number: numbered[number] for number in sorted(chosen)}
+
+
+def used_video(studio):
+    if not studio.video:
+        return None
+    return studio.video if studio.mode == REFS or studio.video["job"] == KEEP else None
+
+
+def used_voice(studio):
+    return studio.voice if studio.mode == REFS else None
+
+
+def has_line(text):
+    return bool(re.search(r'["\u201c][^"\u201d]+["\u201d]', text))
+
+
+def take_paths(folder, part_id, key):
+    base = Path(folder) / f"{part_id}_{key}"
+    return {kind: base.with_name(base.name + end) for kind, end in
+            (("video", ".mp4"), ("sound", ".flac"), ("picture", ".jpg"), ("notes", ".json"))}
+
+
+def read_take(folder, part_id, key):
+    """What a saved take says about itself, or None when any of it is missing."""
+    paths = take_paths(folder, part_id, key)
+    try:
+        notes = json.loads(paths["notes"].read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(notes, dict) or not all(paths[kind].is_file() for kind in ("video", "sound")):
+        return None
+    return notes
+
+
+def takes_of(folder, part_id):
+    """Every saved take of a part, oldest first."""
+    found = []
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return found
+    for name in names:
+        match = re.fullmatch(rf"{re.escape(part_id)}_([0-9a-f]{{16}})\.json", name)
+        notes = read_take(folder, part_id, match.group(1)) if match else None
+        if notes:
+            found.append({**notes, "key": match.group(1)})
+    return sorted(found, key=lambda take: (take.get("made", 0), take["key"]))
+
+
+def plan(studio, folder, mark=lambda name: name, own=None):
+    """One row for each part, in order: how long it runs, what it starts on, its key and whether it is made.
+
+    mark(name) stands for a file's content (its size and date), so a replaced picture is a new picture."""
+    width, height = shape_of(studio, own)
+    pictures, video, voice = used_pictures(studio), used_video(studio), used_voice(studio)
+    shared = {
+        "v": 1, "mode": studio.mode, "size": [width, height], "story": studio.story, "sound": studio.sound,
+        "music": studio.music, "look": studio.look, "speed": studio.speed, "setup": studio.setup,
+        "tiled": studio.tiled,
+    }
+    rows, at, before = [], 0, ""
+    for index, part in enumerate(studio.parts):
+        last = index == len(studio.parts) - 1
+        follows = index > 0 and not (part.cut and studio.mode == REFS)
+        keeps = index == 0 and video is not None and video["job"] == KEEP
+        carry = CARRY if follows or keeps else 0
+        frames = frames_for(part.seconds, carry)
+        seed = part.seed if part.seed is not None else (studio.seed + index) % 2**63
+        recipe = {**shared, "text": part.text, "cut": part.cut and index > 0, "frames": frames, "seed": seed}
+        if studio.mode == REFS:
+            recipe["pictures"] = [[number, mark(picture["file"]), picture["job"]] for number, picture in part_pictures(studio, index).items()]
+        if studio.mode == START and index == 0 and pictures and not keeps:
+            recipe["start"] = mark(pictures[0]["file"])
+        if studio.mode == START and last and len(pictures) > 1:
+            recipe["end"] = mark(pictures[1]["file"])
+        if keeps:
+            recipe["video"] = [mark(video["file"]), video["job"], video["end"]]
+        elif video is not None and video["job"] in READS_ALONG:
+            recipe["video"] = [mark(video["file"]), video["job"], video["start"], at, video["keep_sound"]]
+        if voice is not None and has_line(f"{studio.story} {part.text}"):
+            recipe["voice"] = [mark(voice["file"]), voice["start"]]
+        itself = digest(recipe)
+        key = digest([itself, before if follows else ""])
+        takes = takes_of(folder, part.id)
+        fits = {take["key"]: take for take in takes if take.get("width") == width and take.get("height") == height}
+        kept = part.pick if part.pick in fits else ""
+        take = fits.get(kept or key)
+        why = ""
+        if take is None:
+            why = "new" if not takes else "before" if any(old.get("itself") == itself for old in takes) else "changed"
+        length = int(take["frames"]) if take else frames - carry
+        rows.append(
+            {
+                "part": part, "index": index, "id": part.id, "follows": follows, "keeps": keeps, "last": last,
+                "carry": carry, "frames": frames, "seed": seed, "itself": itself, "key": kept or key, "kept": bool(kept),
+                "ready": take is not None, "why": why, "at": at, "length": length, "takes": takes,
+                "width": width, "height": height,
+                "jumps": bool(kept and follows and take.get("before") and take["before"] != before),
+                "before": before if follows else "",
+            }
+        )
+        at += length
+        before = kept or key
+    return rows
+
+
+def wanted(rows, until=""):
+    """The rows a run covers: all of them, or up to and with one part."""
+    for row in rows:
+        if until and row["id"] == until:
+            return rows[: row["index"] + 1]
+    return rows
+
+
+def minutes_left(rows):
+    """How long the parts still to make will take, from how long this project's takes took. None before the first."""
+    speeds = sorted(
+        take["took"] / (take["width"] * take["height"] * take["all_frames"])
+        for row in rows for take in row["takes"] if take.get("took") and take.get("all_frames")
+    )
+    if not speeds:
+        return None
+    return sum(speeds[len(speeds) // 2] * row["width"] * row["height"] * row["frames"] for row in rows if not row["ready"]) / 60
+
+
+def problem_in(studio):
+    """The first thing that keeps a run from starting, in plain words, or an empty string."""
+    if not studio.parts:
+        return "Add a part first: one line for what happens in it."
+    if studio.mode == START and not studio.pictures and not (studio.video and studio.video["job"] == KEEP):
+        return "Add the picture the video starts on, or pick Words."
+    video = used_video(studio)
+    if studio.mode == REFS and not studio.pictures and video is None:
+        return "Add a picture of who or what is in the video, or pick Words."
+    if video is not None and video["job"] in (MOVES, SWAP) and not any(p["job"] in ("person", "character sheet") for p in studio.pictures):
+        return "Add a picture of your person, and pick person for it."
+    if video is not None and video["job"] == SWAP:
+        return ""
+    for number, part in enumerate(studio.parts, 1):
+        if not part.text and not studio.story:
+            return f"Type what happens in part {number}."
+    return ""

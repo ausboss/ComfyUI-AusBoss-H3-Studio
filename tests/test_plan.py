@@ -1,0 +1,173 @@
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).parent))
+from loader import load
+
+P = load("_studio_plan")
+W = load("_studio_prompt")
+
+
+def studio(**words):
+    data = {"project": "proj1", "story": "A robot in a workshop.", "parts": [
+        {"id": "aaaa", "text": "It wakes up.", "seconds": 5}, {"id": "bbbb", "text": "It climbs down.", "seconds": 5},
+        {"id": "cccc", "text": "It opens the door.", "seconds": 5}]}
+    return P.read_studio(json.dumps({**data, **words}))
+
+
+def save(folder, row, **more):
+    paths = P.take_paths(folder, row["id"], row["key"])
+    for kind in ("video", "sound"):
+        paths[kind].write_bytes(b"x")
+    paths["notes"].write_text(json.dumps({"itself": row["itself"], "before": row["before"], "width": row["width"], "height": row["height"],
+                                          "frames": row["frames"] - row["carry"], "all_frames": row["frames"], "took": 100, "made": 1, **more}))
+
+
+class Plan(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(dir="/dev/shm" if Path("/dev/shm").is_dir() else None)
+
+    def rows(self, project):
+        return P.plan(project, self.folder)
+
+    def made(self, project):
+        for index in range(len(project.parts)):
+            row = self.rows(project)[index]
+            if not row["ready"]:
+                save(self.folder, row)
+        return self.rows(project)
+
+    def states(self, project):
+        return [(row["ready"], row["why"]) for row in self.rows(project)]
+
+    def test_lengths_sit_on_the_grid(self):
+        for seconds in (3, 3.5, 5, 8, 12, 15):
+            for carry in (0, P.CARRY):
+                frames = P.frames_for(seconds, carry)
+                self.assertEqual(frames % 17, 5)
+                self.assertLessEqual(frames, P.LONGEST)
+                self.assertGreaterEqual(frames - carry, P.CARRY)
+        self.assertEqual(P.frames_for(5, 0), 124)
+
+    def test_a_second_run_makes_nothing(self):
+        rows = self.made(studio())
+        self.assertTrue(all(row["ready"] for row in rows))
+        self.assertEqual([row["at"] for row in rows], [0, 124, 124 + rows[1]["length"]])
+
+    def test_changing_a_part_remakes_it_and_what_follows(self):
+        self.made(studio())
+        project = studio()
+        project.parts[1].text = "It falls."
+        self.assertEqual(self.states(project), [(True, ""), (False, "changed"), (False, "before")])
+
+    def test_going_back_finds_the_old_take(self):
+        self.made(studio())
+        project = studio()
+        project.parts[1].text = "It falls."
+        self.made(project)
+        self.assertTrue(all(row["ready"] for row in self.rows(studio())))
+        self.assertEqual(len(self.rows(studio())[1]["takes"]), 2)
+
+    def test_a_kept_take_stays_and_the_next_part_follows_it(self):
+        first = self.made(studio())
+        project = studio()
+        project.parts[1].seed = 99
+        self.made(project)
+        project = studio()
+        project.parts[1].seed = 99
+        project.parts[1].pick = first[1]["key"]
+        rows = self.rows(project)
+        self.assertEqual(rows[1]["key"], first[1]["key"])
+        self.assertTrue(rows[1]["kept"])
+        self.assertTrue(rows[2]["ready"])  # Made from that very take before.
+
+    def test_a_new_shot_with_references_stands_alone(self):
+        words = {"mode": "refs", "pictures": [{"file": "a.png", "job": "person"}]}
+        project = studio(**words)
+        project.parts[1].cut = True
+        rows = self.made(project)
+        self.assertFalse(rows[1]["follows"])
+        project.parts[0].text = "It waves."
+        self.assertEqual(self.states(project), [(False, "changed"), (True, ""), (True, "")])
+
+    def test_the_models_are_part_of_it(self):
+        self.made(studio())
+        self.assertEqual(self.states(studio(setup="another LoRA"))[0], (False, "changed"))
+
+    def test_up_to_one_part(self):
+        self.assertEqual(len(P.wanted(self.rows(studio()), "bbbb")), 2)
+        self.assertEqual(len(P.wanted(self.rows(studio()), "gone")), 3)
+
+    def test_time_left(self):
+        self.assertIsNone(P.minutes_left(self.rows(studio())))
+        save(self.folder, self.rows(studio())[0], took=120)
+        self.assertGreater(P.minutes_left(self.rows(studio())), 4)
+
+    def test_odd_values_fall_back(self):
+        project = P.read_studio(json.dumps({"project": "../../etc", "mode": "x", "parts": [
+            {"id": "../a", "text": "x"}, {"id": "aaaa", "seconds": "NaN", "pick": "../../x", "seed": "x"}, {"id": "aaaa"}, 5]}))
+        self.assertEqual((project.project, project.mode, len(project.parts)), ("", "words", 1))
+        self.assertEqual((project.parts[0].pick, project.parts[0].seconds, project.parts[0].seed), ("", 5.0, None))
+        self.assertRaises(ValueError, P.read_studio, "{")
+
+    def test_problems_in_plain_words(self):
+        self.assertEqual(P.problem_in(studio()), "")
+        self.assertIn("Add a part", P.problem_in(studio(parts=[])))
+        self.assertIn("picture", P.problem_in(studio(mode="start")))
+        self.assertIn("picture", P.problem_in(studio(mode="refs")))
+        self.assertIn("part 1", P.problem_in(studio(story="", parts=[{"id": "aaaa", "text": ""}])))
+
+    def test_own_shape(self):
+        self.assertEqual(P.shape_of(studio(shape="own"), (1000, 1000))[0] % 32, 0)
+        self.assertEqual(P.shape_of(studio(shape="own"), (1000, 1000)), (1024, 1024))
+        self.assertEqual(P.shape_of(studio(shape="own")), (1344, 768))
+
+
+class Prompt(unittest.TestCase):
+    def prompts(self, project):
+        return [W.part_prompt(project, row) for row in P.plan(project, "/nowhere")]
+
+    def test_words(self):
+        project = studio(sound="Rain", music="slow piano")
+        project.parts[1].cut = True
+        first, second, _ = self.prompts(project)
+        self.assertTrue(first.startswith("integrated_multimodal_description: [Shot 1] A robot in a workshop. It wakes up.\n\n"))
+        self.assertIn("overall_soundscape: Rain.\n\nnon_diegetic_music: slow piano.", first)
+        self.assertIn("\n[Shot 2] At 00:01.625, the camera cuts to it climbs down", second)
+
+    def test_start_and_end_pictures(self):
+        first, middle, last = self.prompts(studio(mode="start", pictures=[{"file": "a.png"}, {"file": "b.png"}]))
+        self.assertTrue(first.startswith("For the target video, at 0.00 seconds"))
+        self.assertTrue(middle.startswith("integrated"))
+        self.assertTrue(last.startswith("How the reference pictures align with the target video \u2014 <Picture 1> (from [Shot 1])"))
+
+    def test_nine_references(self):
+        jobs = ("person", "place", "outfit", "thing", "style", "person", "thing", "thing", "character sheet")
+        project = studio(mode="refs", story="", pictures=[{"file": f"{n}.png", "job": job} for n, job in enumerate(jobs)],
+                         parts=[{"id": "aaaa", "text": "@1 in @3 gives @4, @7 and @8 to @9 and @6 in @2."}])
+        prompt = self.prompts(project)[0]
+        self.assertIn("<Picture 9>", prompt)
+        self.assertNotIn("@", prompt)
+
+    def test_a_part_only_gets_the_pictures_it_uses(self):
+        jobs = ("person", "place", "thing", "end on it")
+        project = studio(mode="refs", story="", pictures=[{"file": f"{n}.png", "job": job} for n, job in enumerate(jobs)], parts=[
+            {"id": "aaaa", "text": "@1 walks in @2."}, {"id": "bbbb", "text": "@1 picks up @3."}, {"id": "cccc", "text": "She smiles."}])
+        self.assertEqual([list(P.part_pictures(project, index)) for index in range(3)], [[1, 2], [1, 3], [1, 4]])
+        first, second, last = self.prompts(project)
+        self.assertNotIn("<Picture 3>", first)
+        self.assertIn("the object in <Picture 2>", second)
+        self.assertIn("final frame", last)
+
+    def test_the_models_lines(self):
+        answer = "<think>hm</think>Here:\n1. **A robot wakes up** on the bench.\nPart 2 (5s): Cut to the yard, where it runs.\n- It looks at the sunset."
+        self.assertEqual(W.read_parts(answer, 3), [
+            {"text": "A robot wakes up on the bench.", "cut": False}, {"text": "The yard, where it runs.", "cut": True},
+            {"text": "It looks at the sunset.", "cut": False}])
+
+
+if __name__ == "__main__":
+    unittest.main()
