@@ -13,7 +13,7 @@ export const SHAPES = [
   { value: "own", label: "As picture", hint: "The shape of your first picture or your video" },
 ];
 export const SIZES = [
-  { value: "draft", label: "Draft", hint: "Small and quick, to see if the idea works" },
+  { value: "draft", label: "Draft", hint: "Small and quick, to test your lines. Full makes new takes, not a bigger copy of these." },
   { value: "full", label: "Full", hint: "The size H3 is best at, about 1 megapixel" },
 ];
 export const PICTURE_JOBS = ["person", "character sheet", "place", "outfit", "thing", "style", "start on it", "end on it"];

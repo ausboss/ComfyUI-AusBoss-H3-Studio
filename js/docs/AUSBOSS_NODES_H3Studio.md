@@ -5,14 +5,16 @@ Make the next, which carries on from it. Don't like it? Redo it before anything 
 
 ## Make your first video
 
-1. Pick **Words**, and **Draft** to try the idea quickly.
+1. Pick **Words**. Pick **Full** for the video you want to keep, or **Draft** to test your lines quickly.
 2. In **The whole video**, say who or what is in it, where it is and what the light is like.
 3. Write one line in each part: what happens in those seconds. Change the seconds, or drag the edges on the strip under
    the picture.
 4. Press **Make part 1** and watch it. **Redo part 1** gives you another take, and the arrows on the part go back to the
    one before.
 5. Press **Make part 2**, and go on like that. After the last part the whole video is joined and saved.
-6. Happy with it? Pick **Full** and make it again at H3's best size.
+
+**Full does not make your draft bigger.** It makes every part again, and they come out different: same story, new takes.
+Use Draft to check that your lines work.
 
 In a hurry, or going to bed? **Make all 4** (or **Make the rest**) makes every part that is left in one go. You can still
 redo any part afterwards.
