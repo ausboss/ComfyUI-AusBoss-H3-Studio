@@ -7,7 +7,7 @@ the rest.
 This is a side pack while the node is being tried out. It is not part of ComfyUI-AusBoss.
 
 - How to use it: [js/docs/AUSBOSS_NODES_H3Studio.md](js/docs/AUSBOSS_NODES_H3Studio.md)
-- A workflow to start from: `example_workflows/H3 Studio.json`. Its loaders name the files to download. It also uses the
+- A workflow to start from: `example_workflows/h3-studio.json`. Its loaders name the files to download. It also uses the
   LoRA Loader from [ComfyUI-AusBoss](https://github.com/ausboss/ComfyUI-AusBoss).
 
 ## Install

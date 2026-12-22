@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 _scratch/
 ausboss_*.md
+example_workflows/*-ready.json

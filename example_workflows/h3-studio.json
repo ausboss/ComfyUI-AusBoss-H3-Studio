@@ -1,7 +1,7 @@
 {
-  "id": "6512e8ba-d955-4a72-bd83-41adf800cd1a",
+  "id": "273c22c6-9ae8-401f-bc38-83ac4a064172",
   "revision": 0,
-  "last_node_id": 11,
+  "last_node_id": 12,
   "last_link_id": 10,
   "nodes": [
     {
@@ -812,12 +812,51 @@
         "Node name for S&R": "AUSBOSS_NODES_H3Studio"
       },
       "widgets_values": [
-        "{\"v\":1,\"project\":\"\",\"mode\":\"words\",\"shape\":\"wide\",\"size\":\"full\",\"story\":\"A small round orange robot with a glossy black face and two bright blue eyes, in a wooden workshop. Steady daylight comes in from a big window. Warm, cinematic, sharp detail.\",\"sound\":\"Quiet workshop, small motors and metal feet on wood\",\"music\":\"\",\"look\":\"\",\"seed\":1,\"speed\":\"auto\",\"tiled\":false,\"pictures\":[],\"video\":null,\"voice\":null,\"song\":null,\"parts\":[{\"id\":\"wake\",\"text\":\"The robot lies on the workbench, its eyes light up and it slowly lifts its head and looks around.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"climb\",\"text\":\"It climbs down a rope from the workbench to the wooden floor, a little clumsy.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"},{\"id\":\"door\",\"text\":\"It walks across the floor to a wooden door and pushes it wide open. Bright daylight falls in.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"yard\",\"text\":\"Outside, the robot steps out into a sunny green yard, looks up at the sky and spreads its arms.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"}],\"result\":null}",
+        "{\"v\":1,\"project\":\"\",\"mode\":\"words\",\"shape\":\"wide\",\"size\":\"draft\",\"story\":\"A small round orange robot with a glossy black face and two bright blue eyes, in a wooden workshop. Steady daylight comes in from a big window. Warm, cinematic, sharp detail.\",\"sound\":\"Quiet workshop, small motors and metal feet on wood\",\"music\":\"\",\"look\":\"\",\"seed\":1,\"speed\":\"auto\",\"tiled\":false,\"pictures\":[],\"video\":null,\"voice\":null,\"song\":null,\"parts\":[{\"id\":\"wake\",\"text\":\"The robot lies on the workbench, its eyes light up and it slowly lifts its head and looks around.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"climb\",\"text\":\"It climbs down a rope from the workbench to the wooden floor, a little clumsy.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"},{\"id\":\"door\",\"text\":\"It walks across the floor to a wooden door and pushes it wide open. Bright daylight falls in.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"yard\",\"text\":\"Outside, the robot steps out into a sunny green yard, looks up at the sky and spreads its arms.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"}],\"result\":null}",
         "h3_studio"
       ],
       "widgets_values_named": {
-        "studio": "{\"v\":1,\"project\":\"\",\"mode\":\"words\",\"shape\":\"wide\",\"size\":\"full\",\"story\":\"A small round orange robot with a glossy black face and two bright blue eyes, in a wooden workshop. Steady daylight comes in from a big window. Warm, cinematic, sharp detail.\",\"sound\":\"Quiet workshop, small motors and metal feet on wood\",\"music\":\"\",\"look\":\"\",\"seed\":1,\"speed\":\"auto\",\"tiled\":false,\"pictures\":[],\"video\":null,\"voice\":null,\"song\":null,\"parts\":[{\"id\":\"wake\",\"text\":\"The robot lies on the workbench, its eyes light up and it slowly lifts its head and looks around.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"climb\",\"text\":\"It climbs down a rope from the workbench to the wooden floor, a little clumsy.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"},{\"id\":\"door\",\"text\":\"It walks across the floor to a wooden door and pushes it wide open. Bright daylight falls in.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"yard\",\"text\":\"Outside, the robot steps out into a sunny green yard, looks up at the sky and spreads its arms.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"}],\"result\":null}",
+        "studio": "{\"v\":1,\"project\":\"\",\"mode\":\"words\",\"shape\":\"wide\",\"size\":\"draft\",\"story\":\"A small round orange robot with a glossy black face and two bright blue eyes, in a wooden workshop. Steady daylight comes in from a big window. Warm, cinematic, sharp detail.\",\"sound\":\"Quiet workshop, small motors and metal feet on wood\",\"music\":\"\",\"look\":\"\",\"seed\":1,\"speed\":\"auto\",\"tiled\":false,\"pictures\":[],\"video\":null,\"voice\":null,\"song\":null,\"parts\":[{\"id\":\"wake\",\"text\":\"The robot lies on the workbench, its eyes light up and it slowly lifts its head and looks around.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"climb\",\"text\":\"It climbs down a rope from the workbench to the wooden floor, a little clumsy.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"},{\"id\":\"door\",\"text\":\"It walks across the floor to a wooden door and pushes it wide open. Bright daylight falls in.\",\"seconds\":5,\"cut\":false,\"seed\":null,\"pick\":\"\"},{\"id\":\"yard\",\"text\":\"Outside, the robot steps out into a sunny green yard, looks up at the sky and spreads its arms.\",\"seconds\":5,\"cut\":true,\"seed\":null,\"pick\":\"\"}],\"result\":null}",
         "filename_prefix": "h3_studio"
+      },
+      "color": "#14424d",
+      "bgcolor": "#161f21"
+    },
+    {
+      "id": 12,
+      "type": "AUSBOSS_NODES_WorkflowNote",
+      "pos": [
+        2110,
+        60
+      ],
+      "size": [
+        560,
+        900
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "note",
+          "name": "note",
+          "type": "STRING",
+          "widget": {
+            "name": "note"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [],
+      "title": "H3 Studio: guide and models",
+      "properties": {
+        "Node name for S&R": "AUSBOSS_NODES_WorkflowNote"
+      },
+      "widgets_values": [
+        "{\"v\":1,\"author\":\"AusBoss\",\"accent\":\"\",\"title\":\"H3 Studio · Guide + models\",\"layout\":\"card\",\"subtitle\":\"One idea, a line for every few seconds, one long video with sound. Redo a part you do not like and keep the rest.\",\"body\":\"1. Pick **Words**, **Start picture** or **References** at the top.\\n2. Say who, where and what light in **The whole video**.\\n3. Write one line for each part. Or paste a list like `0-5s she wakes up`.\\n4. Press **Make the video**. Try it in **Draft**, then make it in **Full**.\\n\\nTurn **New shot** on when a part shows a new place or angle. **Redo** gives that part another take.\\n\\n### Models\\n\\nPut each file in the folder named beside it, then press **R**.\\n\\n- [minimax_h3_fl2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors) → `models/diffusion_models` (21.0 GB)\\n- [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors) → `models/text_encoders` (15.7 GB)\\n- [minimax_h3_video_vae_fp16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_video_vae_fp16.safetensors) → `models/vae` (5.2 GB)\\n- [minimax_h3_audio_vae_fp32.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_audio_vae_fp32.safetensors) → `models/vae` (605 MB)\\n- [minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors) → `models/loras` (2.0 GB)\\n\\nOnly for **References**:\\n\\n- [minimax_h3_ref2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors) → `models/diffusion_models` (21.0 GB)\\n- [pika_h3_flex_ref2va_v1_bf16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/loras/pika_h3_flex_ref2va_v1_bf16.safetensors) → `models/loras` (2.0 GB)\\n\\nOnly for **Write the parts**:\\n\\n- [qwen3vl_8b_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/text_encoders/qwen3vl_8b_int8_convrot.safetensors) → `models/text_encoders` (9.4 GB)\\n\\nNeeds **ComfyUI-AusBoss-H3-Studio** and **ComfyUI-AusBoss** (for the LoRA Loader and this note).\"}"
+      ],
+      "widgets_values_named": {
+        "note": "{\"v\":1,\"author\":\"AusBoss\",\"accent\":\"\",\"title\":\"H3 Studio · Guide + models\",\"layout\":\"card\",\"subtitle\":\"One idea, a line for every few seconds, one long video with sound. Redo a part you do not like and keep the rest.\",\"body\":\"1. Pick **Words**, **Start picture** or **References** at the top.\\n2. Say who, where and what light in **The whole video**.\\n3. Write one line for each part. Or paste a list like `0-5s she wakes up`.\\n4. Press **Make the video**. Try it in **Draft**, then make it in **Full**.\\n\\nTurn **New shot** on when a part shows a new place or angle. **Redo** gives that part another take.\\n\\n### Models\\n\\nPut each file in the folder named beside it, then press **R**.\\n\\n- [minimax_h3_fl2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors) → `models/diffusion_models` (21.0 GB)\\n- [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors) → `models/text_encoders` (15.7 GB)\\n- [minimax_h3_video_vae_fp16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_video_vae_fp16.safetensors) → `models/vae` (5.2 GB)\\n- [minimax_h3_audio_vae_fp32.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_audio_vae_fp32.safetensors) → `models/vae` (605 MB)\\n- [minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors) → `models/loras` (2.0 GB)\\n\\nOnly for **References**:\\n\\n- [minimax_h3_ref2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors) → `models/diffusion_models` (21.0 GB)\\n- [pika_h3_flex_ref2va_v1_bf16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/loras/pika_h3_flex_ref2va_v1_bf16.safetensors) → `models/loras` (2.0 GB)\\n\\nOnly for **Write the parts**:\\n\\n- [qwen3vl_8b_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/text_encoders/qwen3vl_8b_int8_convrot.safetensors) → `models/text_encoders` (9.4 GB)\\n\\nNeeds **ComfyUI-AusBoss-H3-Studio** and **ComfyUI-AusBoss** (for the LoRA Loader and this note).\"}"
       },
       "color": "#14424d",
       "bgcolor": "#161f21"
@@ -905,14 +944,51 @@
       "CLIP"
     ]
   ],
-  "groups": [],
+  "groups": [
+    {
+      "id": 1,
+      "title": "1 · Models",
+      "bounding": [
+        -20,
+        -20,
+        890,
+        1120
+      ],
+      "color": "#33373f",
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "2 · Your video",
+      "bounding": [
+        900,
+        -20,
+        1160,
+        1120
+      ],
+      "color": "#1d5560",
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "3 · Guide",
+      "bounding": [
+        2090,
+        -20,
+        600,
+        1120
+      ],
+      "color": "#33373f",
+      "flags": {}
+    }
+  ],
   "config": {},
   "extra": {
     "ds": {
       "scale": 0.75,
       "offset": [
-        60,
-        60
+        -860,
+        90
       ]
     }
   },

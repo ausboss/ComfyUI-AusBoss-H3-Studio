@@ -94,7 +94,7 @@ export function ensureStudioCss() {
 /* Nodes 2.0 adds its own copy of each step's picture under the widgets, with its size. The stage shows it already. */
 [data-testid^="node-body-"]:has(>* .ausboss-h3s)>img,[data-testid^="node-body-"]:has(>* .ausboss-h3s)>img+div{display:none!important}
 @container (max-width:719px){
-  .ausboss-h3s-body{display:flex;flex-direction:column;overflow-y:auto;scrollbar-width:thin;scrollbar-color:${T.fillHover} transparent}
+  .ausboss-h3s-body{display:flex;flex-direction:column;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:${T.fillHover} transparent}
   .ausboss-h3s-col{flex:none}
   .ausboss-h3s-stage{flex:none;height:220px}
   .ausboss-h3s-list{flex:none;overflow:visible}
