@@ -1,8 +1,8 @@
 # ComfyUI-AusBoss-H3-Studio
 
 One ComfyUI node that makes a whole video with MiniMax H3: a main prompt, a row of parts (0-5s, 5-10s and on) and the
-pictures, clip and sounds they use. One run makes every part, each carrying on from the one before. Redo one part and keep
-the rest.
+pictures, clip and sounds they use. Make a part, look at it, redo it if you want, then make the next one, which carries on
+from it. Or make them all in one go.
 
 This is a side pack while the node is being tried out. It is not part of ComfyUI-AusBoss.
 

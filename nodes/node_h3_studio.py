@@ -314,8 +314,8 @@ def file_of(path):
 
 class AusBossH3Studio:
     DESCRIPTION = (
-        "Make a whole video in one place. Write what it is about, add a line for each part (0-5s, 5-10s and on) and run it "
-        "once: every part carries on from the one before. Redo one part and keep the rest. Runs on MiniMax H3."
+        "Make a long video part by part. Write what it is about and a line for each part (0-5s, 5-10s and on). Make a part, "
+        "look at it, redo it if you want, then make the next one, which carries on from it. Runs on MiniMax H3."
     )
     SEARCH_ALIASES = ["ausboss", "minimax h3", "h3 director", "long video", "timeline", "storyboard", "extend video", "shots"]
     CATEGORY = "\U0001f18e AusBoss/Video"

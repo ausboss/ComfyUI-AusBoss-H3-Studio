@@ -1,7 +1,7 @@
 # H3 Studio 🆎
 
-Make a whole video in one place. Say what it is about, write a line for each part, and press **Make the video**. Every
-part carries on from the one before. When one part comes out wrong, redo that part and keep the rest.
+Make a long video one part at a time. Say what it is about, write a line for each part, and make the first one. Like it?
+Make the next, which carries on from it. Don't like it? Redo it before anything is built on top of it.
 
 ## Make your first video
 
@@ -9,8 +9,13 @@ part carries on from the one before. When one part comes out wrong, redo that pa
 2. In **The whole video**, say who or what is in it, where it is and what the light is like.
 3. Write one line in each part: what happens in those seconds. Change the seconds, or drag the edges on the strip under
    the picture.
-4. Press **Make the video**. You see each part as it is made.
-5. Happy with it? Pick **Full** and make it again at H3's best size.
+4. Press **Make part 1** and watch it. **Redo part 1** gives you another take, and the arrows on the part go back to the
+   one before.
+5. Press **Make part 2**, and go on like that. After the last part the whole video is joined and saved.
+6. Happy with it? Pick **Full** and make it again at H3's best size.
+
+In a hurry, or going to bed? **Make all 4** (or **Make the rest**) makes every part that is left in one go. You can still
+redo any part afterwards.
 
 Do you already have a list like `0-5s she wakes up`, `5-10s she runs`? Paste it into any text box. It fills the parts.
 
@@ -29,6 +34,13 @@ finished video.
 
 - **New shot** off: the part starts on the last frame before it and carries on.
 - **New shot** on: the picture cuts to a new place or angle. Say what the new shot shows.
+
+## Sound
+
+- **Sound** under *The whole video* is heard in every part, so the background stays the same from one part to the next.
+- A part has its own **Sound** line for when the place changes. Leave it empty and it uses the one for the whole video.
+- **Music** is for the whole video. H3 makes up new music for each part, so for one tune from start to end use **Song under
+  it**.
 
 ## Fix one part
 

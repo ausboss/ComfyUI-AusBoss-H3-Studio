@@ -145,6 +145,21 @@ class Prompt(unittest.TestCase):
         self.assertEqual(W.new_shot("The street, a bus passes"), "the camera cuts to the street, a bus passes.")
         self.assertEqual(W.new_shot("A close-up of its hand"), "the camera cuts to a close-up of its hand.")
 
+    def test_a_part_with_its_own_sound(self):
+        project = studio(sound="Rain")
+        before = [row["key"] for row in P.plan(project, "/nowhere")]
+        project.parts[1].sound = "Birds"
+        project.parts[1].cut = True
+        first, second, third = self.prompts(project)
+        self.assertIn("overall_soundscape: Rain.", first)
+        self.assertIn("overall_soundscape: Birds.", second)
+        self.assertNotIn("Rain", second)
+        self.assertIn("overall_soundscape: Rain.", third)
+        self.assertEqual(P.plan(project, "/nowhere")[0]["key"], before[0])
+        # Writing the shared sound out in a part changes nothing, so its take stays.
+        project.parts[1].cut, project.parts[1].sound = False, "Rain"
+        self.assertEqual([row["key"] for row in P.plan(project, "/nowhere")], before)
+
     def test_start_and_end_pictures(self):
         first, middle, last = self.prompts(studio(mode="start", pictures=[{"file": "a.png"}, {"file": "b.png"}]))
         self.assertTrue(first.startswith("For the target video, at 0.00 seconds"))

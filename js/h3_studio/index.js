@@ -20,7 +20,7 @@ import * as S from "./state.mjs";
 
 const NODE_CLASS = "AUSBOSS_NODES_H3Studio";
 const EVENT = "ausboss.h3_studio";
-const OPENS_AT = [1240, 800];
+const OPENS_AT = [1240, 880];
 const MIN_WIDTH = 460;
 const MIN_HEIGHT = 560;
 const PLAN_DELAY = 250;
@@ -131,6 +131,17 @@ class Studio {
     }, delay);
   }
 
+  standing() {
+    return S.standing(this.project.parts, (id) => Boolean(this.planOf(id)?.ready));
+  }
+
+  // Another take of a part that is made, or the video up to and with one that is not.
+  redo(part) {
+    if (this.planOf(part.id)?.ready) S.editPart(this.project, part.id, { seed: this.newSeed() });
+    this.save();
+    this.run({ until: part.id });
+  }
+
   planOf(id) {
     return this.plan?.parts?.find((part) => part.id === id) ?? null;
   }
@@ -144,6 +155,7 @@ class Studio {
   async run(once = {}, alone = true) {
     if (once.task !== "write" && this.plan?.problem) { this.say(this.plan.problem, true); return; }
     this.once = once;
+    this.onePart = Boolean(once.until);
     this.busy = true;
     this.error = "";
     this.drawFoot();
@@ -202,7 +214,8 @@ class Studio {
     const made = output?.ausboss_h3_studio?.[0];
     if (made) {
       this.project.result = { filename: made.filename, subfolder: made.subfolder, type: made.type, whole: made.whole };
-      this.shown = "";
+      // A part made on its own stays in the player, so it is what you judge. The finished video takes its place.
+      if (!this.onePart || !this.shown) this.shown = "";
       this.save();
     }
     if (output?.ausboss_h3_studio_draft) {
@@ -370,7 +383,7 @@ class Studio {
     storyCap.append(this.writeButton);
     this.story = this.area("Who or what is in it, where it is, what the light is like. Every part gets this.", 3, (story) => this.change({ story }));
     const heard = el("div", "ausboss-h3s-row");
-    this.sound = this.field("Like rain on a window", "What you hear the whole way through", (sound) => this.change({ sound }));
+    this.sound = this.field("Like rain on a window", "What you hear in every part. A part with its own sound uses that instead.", (sound) => this.change({ sound }));
     this.music = this.field("None. Like a slow piano", "The music H3 makes", (music) => this.change({ music }));
     for (const [name, field] of [["Sound", this.sound], ["Music", this.music]]) {
       const label = el("label", "ausboss-h3s-heard");
@@ -394,6 +407,10 @@ class Studio {
 
     const foot = el("div", "ausboss-h3s-foot");
     this.says = el("div", "ausboss-h3s-says");
+    this.redoLast = compactAction("Redo", "Another take of this part. The old one stays on its arrows.");
+    this.redoLast.addEventListener("click", () => { const { last } = this.standing(); if (last >= 0) this.redo(this.project.parts[last]); });
+    this.rest = compactAction("Make the rest", "Makes every part that is left in one go, then joins them");
+    this.rest.addEventListener("click", () => this.run({}, false));
     this.redoAll = compactAction("Redo all", "New takes of every part. The old ones stay on the part's arrows.");
     this.redoAll.addEventListener("click", () => {
       for (const part of this.project.parts) Object.assign(part, { seed: this.newSeed(), pick: "" });
@@ -404,9 +421,12 @@ class Studio {
     this.go.type = "button";
     this.go.addEventListener("click", () => {
       if (this.busy) { api.interrupt?.(this.promptId ?? null); return; }
-      this.run({}, false);
+      const { next, missing } = this.standing();
+      // The last part goes through the whole workflow: it finishes the video.
+      if (missing > 1) this.run({ until: this.project.parts[next].id });
+      else this.run({}, false);
     });
-    foot.append(this.says, this.redoAll, this.go);
+    foot.append(this.says, this.redoAll, this.redoLast, this.rest, this.go);
     this.root.append(top, this.moreBox, body, foot);
 
     this.root.addEventListener("dragover", (event) => {
@@ -617,12 +637,7 @@ class Studio {
     }
     takes.append(back, place, on);
     const redo = compactAction("Redo", "A new take of this part only. The old one stays on the arrows.");
-    redo.addEventListener("click", () => {
-      const made = this.planOf(part.id)?.ready;
-      if (made) S.editPart(this.project, part.id, { seed: this.newSeed() });
-      this.save();
-      this.run({ until: part.id });
-    });
+    redo.addEventListener("click", () => this.redo(part));
     const up = compactAction("↑", "Move it earlier");
     const down = compactAction("↓", "Move it later");
     up.disabled = index === 0;
@@ -640,10 +655,14 @@ class Studio {
     tools.append(time, seconds.root, cut, group);
     const area = this.area(index ? "What happens next" : "What happens first", 2, (text) => { S.editPart(this.project, part.id, { text }); this.save(); });
     area.value = part.text;
+    const hears = el("label", "ausboss-h3s-hears", "Sound");
+    const sound = this.field("", "What you hear in this part. Leave it empty for the sound of the whole video.", (words) => { S.editPart(this.project, part.id, { sound: words }); this.save(); });
+    sound.value = part.sound ?? "";
+    hears.append(sound);
     const note = el("div", "ausboss-h3s-note");
-    side.append(tools, area, note);
+    side.append(tools, area, hears, note);
     row.append(thumb, side);
-    this.rows.set(part.id, { row, thumb, time, takes, place, back, on, redo, note });
+    this.rows.set(part.id, { row, thumb, time, takes, place, back, on, redo, sound, note });
     return row;
   }
 
@@ -694,6 +713,7 @@ class Studio {
       refs.redo.textContent = plan?.ready ? "Redo" : "Make";
       refs.redo.title = plan?.ready ? "A new take of this part only. The old one stays on the arrows." : "Makes the video up to and with this part.";
       refs.redo.disabled = this.busy;
+      refs.sound.placeholder = this.project.sound.trim() ? `Same: ${this.project.sound.trim()}` : "Its own sound, if it needs one";
       refs.note.classList.toggle("warn", Boolean(plan?.jumps));
       refs.note.textContent = making ? this.progress()
         : plan?.jumps ? "This take was made after another take of the part before, so the join may jump."
@@ -814,7 +834,7 @@ class Studio {
     this.player.hidden = !url || previewing;
     this.empty.hidden = Boolean(url) || previewing;
     const number = this.project.parts.findIndex((part) => part.id === this.shown) + 1;
-    this.empty.textContent = this.making ? this.progress() : number ? `Part ${number} is not made yet` : "Write a line for each part, then press Make the video.\nIt plays here.";
+    this.empty.textContent = this.making ? this.progress() : number ? `Part ${number} is not made yet` : "Write a line for each part, then make the first one.\nIt plays here.";
     this.badge.textContent = this.making ? `Part ${this.project.parts.findIndex((part) => part.id === this.making.part) + 1 || ""} · ${this.progress()}`
       : number ? `Part ${number}` : result && !result.whole ? "The first parts" : "The whole video";
     this.badge.hidden = !url && !previewing;
@@ -829,14 +849,18 @@ class Studio {
   drawFoot() {
     const { parts } = this.project;
     // The plan answers a moment after an edit, so a part it does not know yet counts as one to make.
-    const missing = parts.filter((part) => !this.planOf(part.id)?.ready).length;
+    const { next, last, missing } = this.standing();
     const seconds = this.plan?.parts?.length === parts.length ? this.plan.seconds : parts.reduce((sum, part) => sum + part.seconds, 0);
     const done = !this.busy && Boolean(this.plan?.joined) && !missing;
-    this.go.textContent = this.busy ? "Stop" : missing || !parts.length ? "Make the video" : done ? "Finished" : "Put it together";
+    this.go.textContent = this.busy ? "Stop" : !parts.length ? "Make the video" : missing ? `Make part ${next + 1}` : done ? "Finished" : "Put it together";
     this.go.disabled = done;
     this.go.classList.toggle("stop", this.busy);
-    this.go.title = this.busy ? "Stops here. The parts that are done stay saved." : done ? "The video is in ComfyUI's output folder. Change or redo a part to go on." : missing ? "Makes every part that is not made yet, then joins them" : "Every part is made. Joins them into one video";
-    this.redoAll.hidden = this.busy || !parts.length || missing === parts.length;
+    this.go.title = this.busy ? "Stops here. The parts that are done stay saved." : done ? "The video is in ComfyUI's output folder. Change or redo a part to go on." : missing > 1 ? "Makes this part only, so you can look at it first" : missing ? "Makes this part, then joins the video" : "Every part is made. Joins them into one video";
+    this.redoAll.hidden = this.busy || !parts.length || missing > 0;
+    this.redoLast.hidden = this.busy || last < 0;
+    this.redoLast.textContent = `Redo part ${last + 1}`;
+    this.rest.hidden = this.busy || missing < 2;
+    this.rest.textContent = last < 0 ? `Make all ${missing}` : "Make the rest";
     this.writeButton.disabled = this.busy;
     let text;
     if (this.error) text = this.error;
@@ -847,7 +871,8 @@ class Studio {
     else {
       const left = S.duration(this.plan?.minutes);
       const made = parts.length - missing;
-      text = `${Math.round(seconds)} seconds in ${parts.length} ${parts.length === 1 ? "part" : "parts"}. ${missing ? `${made ? `${made} ready, ` : ""}${missing} to make${left ? `, ${left}` : ""}.` : "All ready."}`;
+      const go = missing ? `${missing} to make${left ? `, ${left}` : ""}.` : "";
+      text = last >= 0 ? `Part ${last + 1} is ready. Redo it, or go on to part ${next + 1}. ${go}` : `${Math.round(seconds)} seconds in ${parts.length} ${parts.length === 1 ? "part" : "parts"}. ${missing ? `${made ? `${made} ready, ` : ""}${missing} to make${left ? `, ${left}` : ""}.` : "All ready."}`;
     }
     this.says.textContent = text;
     this.says.title = text;

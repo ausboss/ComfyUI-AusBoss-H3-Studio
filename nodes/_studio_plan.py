@@ -50,6 +50,7 @@ KEY = re.compile(r"[0-9a-f]{16}")
 class Part:
     id: str
     text: str = ""
+    sound: str = ""  # What this part sounds like. Empty: the same as the whole video.
     seconds: float = 5.0
     cut: bool = False
     seed: int | None = None
@@ -138,6 +139,7 @@ def read_studio(text):
             Part(
                 id=name,
                 text=_text(row.get("text")).strip(),
+                sound=_text(row.get("sound"), 1000).strip(),
                 seconds=_number(row.get("seconds"), SHORTEST_SECONDS, LONGEST_SECONDS, 5.0),
                 cut=bool(row.get("cut")),
                 seed=_seed(row.get("seed")),
@@ -295,7 +297,7 @@ def plan(studio, folder, mark=lambda name: name, own=None):
         carry = CARRY if follows or keeps else 0
         frames = frames_for(part.seconds, carry)
         seed = part.seed if part.seed is not None else (studio.seed + index) % 2**63
-        recipe = {**shared, "text": part.text, "cut": part.cut and index > 0, "frames": frames, "seed": seed}
+        recipe = {**shared, "sound": part.sound or studio.sound, "text": part.text, "cut": part.cut and index > 0, "frames": frames, "seed": seed}
         if studio.mode == REFS:
             recipe["pictures"] = [[number, mark(picture["file"]), picture["job"]] for number, picture in part_pictures(studio, index).items()]
         if studio.mode == START and index == 0 and pictures and not keeps:

@@ -57,3 +57,13 @@ test("a part is never lost over its id", () => {
   assert.equal(new Set(parts.map((part) => part.id)).size, 4);
   assert.ok(parts.every((part) => /^[a-z0-9]{4,24}$/.test(part.id)));
 });
+
+test("the next part waits for the one before it", () => {
+  const parts = ["aaaa", "bbbb", "cccc", "dddd"].map((id) => ({ id }));
+  const at = (...ready) => S.standing(parts, (id) => ready.includes(id));
+  assert.deepEqual(at(), { next: 0, last: -1, missing: 4 });
+  assert.deepEqual(at("aaaa"), { next: 1, last: 0, missing: 3 });
+  assert.deepEqual(at("aaaa", "bbbb", "cccc"), { next: 3, last: 2, missing: 1 });
+  assert.deepEqual(at("aaaa", "cccc", "dddd"), { next: 1, last: 0, missing: 1 });
+  assert.deepEqual(at("aaaa", "bbbb", "cccc", "dddd"), { next: -1, last: -1, missing: 0 });
+});

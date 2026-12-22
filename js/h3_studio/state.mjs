@@ -35,7 +35,7 @@ export function newId(random = Math.random) {
   return id;
 }
 
-export const newPart = (words = {}) => ({ id: newId(), text: "", seconds: 5, cut: false, seed: null, pick: "", ...words });
+export const newPart = (words = {}) => ({ id: newId(), text: "", sound: "", seconds: 5, cut: false, seed: null, pick: "", ...words });
 
 export function newProject() {
   return {
@@ -63,7 +63,7 @@ export function readProject(text) {
   const seen = new Set();
   const ownId = (id) => { const good = /^[a-z0-9]{4,24}$/.test(id) && !seen.has(id) ? id : newId(); seen.add(good); return good; };
   const parts = (Array.isArray(saved.parts) ? saved.parts : []).filter((part) => part && typeof part === "object").slice(0, MOST_PARTS).map((part) => newPart({
-    id: ownId(String(part.id ?? "")), text: String(part.text ?? ""), seconds: number(part.seconds, SHORTEST, LONGEST, 5), cut: Boolean(part.cut),
+    id: ownId(String(part.id ?? "")), text: String(part.text ?? ""), sound: String(part.sound ?? ""), seconds: number(part.seconds, SHORTEST, LONGEST, 5), cut: Boolean(part.cut),
     seed: part.seed ?? null, pick: String(part.pick ?? ""),
   }));
   return {
@@ -84,6 +84,14 @@ export function readProject(text) {
 export function forRun(project, extra = {}) {
   const { result, ...rest } = project;
   return JSON.stringify({ ...rest, ...extra });
+}
+
+// Where the project stands: the next part to make, the one before it to look at, and how many are left.
+// Parts are made one at a time by default, so a bad take is caught before the next part starts on it.
+export function standing(parts, isReady) {
+  const next = parts.findIndex((part) => !isReady(part.id));
+  const missing = parts.filter((part) => !isReady(part.id)).length;
+  return { next, last: next > 0 ? next - 1 : -1, missing };
 }
 
 // A change the parts hang on lets go of kept takes: a kept take would hide it.
