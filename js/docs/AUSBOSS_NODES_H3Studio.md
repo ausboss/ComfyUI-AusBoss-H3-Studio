@@ -91,3 +91,5 @@ part. You read them first and pick **Use these**.
   that folder when a video is finished. The finished video is saved in the output folder itself.
 - Another model, LoRA or strength is another video: the parts are made again. The takes from before stay on the arrows.
 - Only the models a run needs are loaded. With every part made, none are.
+- A run only asks for the files it uses. The loaders for **References** and **Write the parts** can stay red until you want
+  those.

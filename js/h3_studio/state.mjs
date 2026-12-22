@@ -86,6 +86,20 @@ export function forRun(project, extra = {}) {
   return JSON.stringify({ ...rest, ...extra });
 }
 
+// The models a run uses. ComfyUI checks the file of every loader that is linked, also one this run never loads, so a
+// run sends only these: References and Write the parts need no download until you use them.
+const MODEL_INPUTS = ["model", "ref_model", "clip", "vae", "audio_vae", "writer"];
+
+export function dropUnusedModels(output, nodeClass) {
+  for (const node of Object.values(output ?? {})) {
+    if (node?.class_type !== nodeClass || typeof node.inputs?.studio !== "string") continue;
+    let sent;
+    try { sent = JSON.parse(node.inputs.studio); } catch { continue; }
+    const uses = sent.task === "write" ? ["writer"] : [sent.mode === "refs" ? "ref_model" : "model", "clip", "vae", "audio_vae"];
+    for (const name of MODEL_INPUTS) if (!uses.includes(name)) delete node.inputs[name];
+  }
+}
+
 // Where the project stands: the next part to make, the one before it to look at, and how many are left.
 // Parts are made one at a time by default, so a bad take is caught before the next part starts on it.
 export function standing(parts, isReady) {

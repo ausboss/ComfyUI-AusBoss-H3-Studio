@@ -12,7 +12,13 @@ This is a side pack while the node is being tried out. It is not part of ComfyUI
 
 ## Install
 
-Put this folder in ComfyUI's `custom_nodes` and restart ComfyUI. It needs nothing besides what ComfyUI has.
+1. Update ComfyUI (tested on 0.49.0).
+2. Install **ComfyUI-AusBoss** from the ComfyUI Manager. The example workflow uses its LoRA Loader and note.
+3. Put this folder in ComfyUI's `custom_nodes` and restart ComfyUI. There is nothing else to install.
+4. Open `example_workflows/h3-studio.json`. The note on the right links every model file and says where it goes.
+
+You need five files to start, about 45 GB. **References** and **Write the parts** use three more, about 32 GB. Until you
+have those, ComfyUI marks their loaders red. You can still make videos from words or a start picture.
 
 ## Tests
 

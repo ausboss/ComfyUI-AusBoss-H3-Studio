@@ -1000,9 +1000,20 @@ class Studio {
 
 const running = (id) => [...studios].find((studio) => studio.making && studio.runner === String(id));
 
+// The prompt is only whole in the queue call, so the call is wrapped. An exported workflow keeps every link.
+function sendOnlyUsedModels() {
+  const queue = api.queuePrompt;
+  if (typeof queue !== "function") return;
+  api.queuePrompt = function (number, data, ...rest) {
+    S.dropUnusedModels(data?.output, NODE_CLASS);
+    return queue.call(this, number, data, ...rest);
+  };
+}
+
 app.registerExtension({
   name: "AusBossH3Studio.Panel",
   setup() {
+    sendOnlyUsedModels();
     api.addEventListener(EVENT, ({ detail }) => {
       for (const studio of studios) if (studio.project.project === detail?.project) studio.onEvent(detail);
     });

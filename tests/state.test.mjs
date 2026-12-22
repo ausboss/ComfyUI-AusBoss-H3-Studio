@@ -89,3 +89,20 @@ test("Play all goes through the made parts and round again", () => {
   assert.deepEqual(S.momentAt([5, 5, 5], 7), { index: 1, seconds: 2 });
   assert.deepEqual(S.momentAt([5, 5], 99), { index: 1, seconds: 5 });
 });
+
+test("a run asks only for the models it uses", () => {
+  const all = ["model", "ref_model", "clip", "vae", "audio_vae", "writer"];
+  const sent = (studio) => {
+    const inputs = { studio: JSON.stringify(studio), ...Object.fromEntries(all.map((name, index) => [name, [String(index), 0]])) };
+    const output = { 11: { class_type: "Mine", inputs }, 12: { class_type: "Other", inputs: { writer: ["5", 0] } } };
+    S.dropUnusedModels(output, "Mine");
+    assert.deepEqual(output[12].inputs, { writer: ["5", 0] });
+    return all.filter((name) => name in output[11].inputs);
+  };
+  const model = { words: "model", start: "model", refs: "ref_model" };
+  assert.deepEqual(S.MODES.map((mode) => mode.value), Object.keys(model));
+  for (const mode in model) assert.deepEqual(sent({ mode }), [model[mode], "clip", "vae", "audio_vae"]);
+  assert.deepEqual(sent({ mode: "refs", task: "write" }), ["writer"]);
+  S.dropUnusedModels({ 1: { class_type: "Mine", inputs: { studio: "{" } } }, "Mine");
+  S.dropUnusedModels(undefined, "Mine");
+});
