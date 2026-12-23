@@ -202,6 +202,28 @@ class Prompt(unittest.TestCase):
         self.assertTrue(prompts[1].startswith("integrated_multimodal_description: [Shot 1] The taxi races away."))
         self.assertIn("<Picture 2>", prompts[2])
 
+    def test_a_part_with_its_own_prompt(self):
+        plain = P.plan(studio(), "/nowhere")
+        parts = [{"id": "aaaa", "text": "It wakes up."}, {"id": "bbbb", "text": "It climbs down.", "raw": "  My own words.  "},
+                 {"id": "cccc", "text": "It opens the door."}]
+        project = studio(parts=parts)
+        self.assertEqual(self.prompts(project)[1], "My own words.")
+        self.assertIn("It climbs down.", W.written_prompt(project, P.plan(project, "/nowhere")[1]))
+        rows = P.plan(project, "/nowhere")
+        self.assertEqual(rows[0]["key"], plain[0]["key"])  # Takes made before this stay.
+        self.assertNotEqual(rows[1]["key"], plain[1]["key"])
+        # The words are not used then, so changing them makes only the other parts again.
+        changed = P.plan(studio(parts=[parts[0], {**parts[1], "text": "Else.", "sound": "Rain"}, parts[2]], story="A cat.", music="Drums"), "/nowhere")
+        self.assertEqual([a["itself"] == b["itself"] for a, b in zip(rows, changed)], [False, True, False])
+        self.assertEqual(P.problem_in(studio(story="", parts=[{"id": "aaaa", "raw": "Mine."}])), "")
+
+    def test_a_spoken_line_in_its_own_prompt_brings_the_voice(self):
+        voice = {"file": "v.wav"}
+        for raw, brings in (('She says: "Hi."', True), ("She waves.", False)):
+            project = studio(mode="refs", voice=voice, pictures=[{"file": "a.png", "job": "person"}],
+                             parts=[{"id": "aaaa", "text": '@1 says "Hello."', "raw": raw}])
+            self.assertEqual(P.speaks(project, project.parts[0]), brings)
+
     def test_the_models_lines(self):
         answer = "<think>hm</think>Here:\n1. **A robot wakes up** on the bench.\nPart 2 (5s): Cut to the yard, where it runs.\n- It looks at the sunset."
         self.assertEqual(W.read_parts(answer, 3), [

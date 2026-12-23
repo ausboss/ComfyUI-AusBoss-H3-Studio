@@ -113,3 +113,13 @@ test("a typed seed is a whole number, or empty to follow the video's", () => {
   assert.equal(S.readSeed(""), null);
   for (const words of ["-1", "1.5", "abc", "9999999999999999"]) assert.equal(S.readSeed(words), undefined);
 });
+
+test("a part's own prompt is kept only when it says something else", () => {
+  assert.equal(S.readPrompt("  Mine ", "Written"), "  Mine ");
+  assert.equal(S.readPrompt("Written\n", "Written"), "");
+  assert.equal(S.readPrompt("  ", "Written"), "");
+  const saved = S.readProject(JSON.stringify({ project: "abcd", parts: [{ id: "aaaa", raw: "Mine" }, { id: "bbbb" }] }));
+  assert.deepEqual(saved.parts.map((part) => part.raw), ["Mine", ""]);
+  assert.match(S.promptClock({ carry: 1.62 }), /begins at 1\.62 s/);
+  assert.match(S.promptClock({ carry: 0 }), /from the start of this part/);
+});

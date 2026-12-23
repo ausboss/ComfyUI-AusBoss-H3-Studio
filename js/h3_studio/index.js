@@ -57,6 +57,7 @@ class Studio {
     this.draft = null;
     this.more = false;
     this.rows = new Map();
+    this.open = new Set(); // The parts whose prompt is on show.
     // ComfyUI's own Run makes the next part and stops, like the panel's big button. An exported workflow makes the whole video.
     this.store.beforeQueued = () => {
       if (this.asked) return;
@@ -692,12 +693,64 @@ class Studio {
     seed.addEventListener("blur", () => this.drawPlan()); // Puts the number in use back over anything that is not one.
     seeded.append(seed);
     const under = el("div", "ausboss-h3s-under");
-    under.append(hears, seeded);
+    const prompt = compactAction("Prompt", "Shows the exact prompt H3 gets for this part. You can change it.");
+    under.append(hears, seeded, prompt);
+    const raw = this.promptBox(part);
+    prompt.addEventListener("click", () => {
+      if (!this.open.delete(part.id)) this.open.add(part.id);
+      this.drawPlan();
+      if (this.open.has(part.id)) raw.box.scrollIntoView?.({ block: "nearest" });
+    });
     const note = el("div", "ausboss-h3s-note");
-    side.append(tools, area, under, note);
+    side.append(tools, area, under, raw.box, note);
     row.append(thumb, side);
-    this.rows.set(part.id, { row, thumb, time, takes, place, back, on, redo, sound, seed, note });
+    this.rows.set(part.id, { row, thumb, time, takes, place, back, on, redo, sound, seed, note, area, prompt, raw });
     return row;
+  }
+
+  // The prompt H3 gets for a part, word for word. Changing it makes it the part's own; emptying it goes back.
+  promptBox(part) {
+    const box = el("div", "ausboss-h3s-raw");
+    const area = el("textarea");
+    Object.assign(area, { rows: 8, spellcheck: false, title: "The exact prompt H3 gets for this part" });
+    area.addEventListener("keydown", (event) => keepKeyInField(event));
+    area.addEventListener("input", () => {
+      S.editPart(this.project, part.id, { raw: S.readPrompt(area.value, this.writtenFor(part.id)) });
+      this.save();
+      this.drawPlan();
+    });
+    area.addEventListener("blur", () => this.drawPlan());
+    const back = compactAction("Back to my words", "Drops your changes. The prompt is written from this part's words again.");
+    back.addEventListener("click", () => {
+      S.editPart(this.project, part.id, { raw: "" });
+      this.save();
+      area.value = this.writtenFor(part.id);
+      this.drawPlan();
+    });
+    const clock = el("div", "ausboss-h3s-note");
+    const line = el("div", "ausboss-h3s-row");
+    line.append(clock, back);
+    box.append(area, line);
+    return { box, area, back, clock };
+  }
+
+  writtenFor(id) {
+    return this.plan?.written?.[this.plan.parts.findIndex((part) => part.id === id)] ?? "";
+  }
+
+  drawPrompt(part, refs, plan) {
+    const open = this.open.has(part.id);
+    const own = Boolean(part.raw.trim());
+    refs.raw.box.hidden = !open;
+    refs.prompt.classList.toggle("active", open || own);
+    refs.prompt.textContent = own ? "Own prompt" : "Prompt";
+    refs.raw.back.hidden = !own;
+    refs.raw.clock.textContent = S.promptClock(plan);
+    // The words above are not read then, so they step back.
+    refs.row.classList.toggle("own", own);
+    const used = this.plan?.prompts?.[this.plan.parts.indexOf(plan)] ?? "";
+    // An older take on the arrows shows the prompt it was made with.
+    if (document.activeElement !== refs.raw.area) refs.raw.area.value = (part.pick ? used : part.raw) || used;
   }
 
   drawDraft() {
@@ -748,10 +801,12 @@ class Studio {
       refs.redo.disabled = this.busy;
       refs.sound.placeholder = this.project.sound.trim() ? `Same: ${this.project.sound.trim()}` : "Its own sound, if it needs one";
       if (document.activeElement !== refs.seed) refs.seed.value = plan?.seed ?? "";
+      this.drawPrompt(part, refs, plan);
       refs.note.classList.toggle("warn", Boolean(plan?.jumps));
       refs.note.textContent = making ? this.progress()
         : plan?.jumps ? "This take was made after another take of the part before, so the join may jump."
-          : plan && !plan.ready ? (index === 0 && plan.why === "before" ? WHY.changed : WHY[plan.why] ?? "") : "";
+          : plan && !plan.ready && WHY[plan.why] ? (index === 0 && plan.why === "before" ? WHY.changed : WHY[plan.why])
+            : part.raw.trim() && !part.pick ? "Runs on its own prompt. The words and sounds you typed are not used here." : "";
     });
     this.total = at;
     this.drawStrip();

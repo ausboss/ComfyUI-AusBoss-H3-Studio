@@ -22,9 +22,9 @@ from ._studio_media import (
 )
 from ._studio_plan import (
     CARRY, FPS, LONGEST, READS_ALONG, REFS, START, digest, minutes_left, plan, problem_in, read_studio,
-    has_line, part_pictures, take_paths, used_pictures, used_video, used_voice, wanted,
+    part_pictures, speaks, take_paths, used_pictures, used_video, used_voice, wanted,
 )
-from ._studio_prompt import ask_for_parts, part_prompt, read_parts
+from ._studio_prompt import ask_for_parts, part_prompt, read_parts, written_prompt
 
 EVENT = "ausboss.h3_studio"
 FOLDER = "h3_studio"
@@ -178,7 +178,7 @@ class Run:
             if reads:
                 refs["ref_videos"]["ref_video_0"], clip_from = self.stretch(row)
             voice = used_voice(studio)
-            if voice is not None and has_line(f"{studio.story} {row['part'].text}"):
+            if voice is not None and speaks(studio, row["part"]):
                 sound = read_sound(media_path(voice["file"]), voice["start"], VOICE_SECONDS)
                 if sound is None:
                     raise ValueError("Your voice clip has no sound from that second on. Pick another one.")
@@ -392,7 +392,7 @@ class AusBossH3Studio:
         path = joined(work, rows, filename_prefix, notes)
         from comfy_api.latest import InputImpl
 
-        prompts = "\n\n".join(f"--- Part {row['index'] + 1} ---\n{part_prompt(project, row)}" for row in rows)
+        prompts = "\n\n".join(f"--- Part {row['index'] + 1} ---\n{prompt_of(project, row)}" for row in rows)
         shown = {**file_of(path), "whole": len(rows) == len(work.rows)}
         shown["saved"] = project.save
         video = InputImpl.VideoFromFile(path)
@@ -425,6 +425,15 @@ class AusBossH3Studio:
         return {"ui": {"ausboss_h3_studio_draft": lines}, "result": (blocked, blocked)}
 
 
+def prompt_of(studio, row):
+    """The prompt behind what is on screen: the kept take's own, or the one the next take is made with."""
+    if row["kept"]:
+        prompt = next((take.get("prompt") for take in row["takes"] if take["key"] == row["key"]), "")
+        if prompt:
+            return prompt
+    return part_prompt(studio, row)
+
+
 def plan_report(text, prefix="h3_studio"):
     """What the panel shows about a project before it runs."""
     studio = read_studio(text)
@@ -442,20 +451,20 @@ def plan_report(text, prefix="h3_studio"):
         parts.append(
             {
                 "id": row["id"], "at": round(row["at"] / FPS, 3), "seconds": round(row["length"] / FPS, 3), "ready": row["ready"],
-                "why": row["why"], "key": row["key"], "kept": row["kept"], "jumps": row["jumps"], "takes": takes,
+                "why": row["why"], "carry": round(row["carry"] / FPS, 2), "key": row["key"], "kept": row["kept"], "jumps": row["jumps"], "takes": takes,
                 # The number behind what is on screen: the kept take's own, or the one the next take is made with.
                 "seed": next((take["seed"] for take in takes if row["kept"] and take["key"] == row["key"]), row["seed"]),
             }
         )
     try:
-        prompts = [part_prompt(studio, row) for row in rows]
+        prompts, written = [prompt_of(studio, row) for row in rows], [written_prompt(studio, row) for row in rows]
         problem = problem_in(studio)
     except ValueError as error:
-        prompts, problem = [], problem_in(studio) or str(error)
+        prompts, written, problem = [], [], problem_in(studio) or str(error)
     left = minutes_left(rows)
     return {
         "joined": bool(rows) and all(row["ready"] for row in rows) and bool(joined_before(join_record(studio, rows, prefix))),
-        "parts": parts, "folder": f"{FOLDER}/{studio.project or 'unsaved'}", "prompts": prompts, "problem": problem,
+        "parts": parts, "folder": f"{FOLDER}/{studio.project or 'unsaved'}", "prompts": prompts, "written": written, "problem": problem,
         "width": rows[0]["width"] if rows else 0, "height": rows[0]["height"] if rows else 0,
         "seconds": round(sum(row["length"] for row in rows) / FPS, 3), "minutes": None if left is None else round(left, 1),
         "longest": {"fresh": LONGEST / FPS, "follows": (LONGEST - CARRY) / FPS},

@@ -72,7 +72,14 @@ export function ensureStudioCss() {
 .ausboss-h3s-hears.seed .ausboss-h3s-field{flex:none;width:92px}
 .ausboss-h3s-hears{flex:1;min-width:0;display:flex;align-items:center;margin-top:3px;padding-left:8px;color:${T.label};font:600 11px/1 ${FONT_UI}}
 .ausboss-h3s-hears .ausboss-h3s-field{flex:1;width:0;height:22px;background:transparent;font-size:11px}
+.ausboss-h3s-under>.ausboss-compact-action{align-self:center;margin-top:3px;flex:none}
+.ausboss-h3s-part.own .ausboss-h3s-tools+textarea,.ausboss-h3s-part.own .ausboss-h3s-hears:not(.seed){opacity:.45}
+.ausboss-h3s-raw{margin-top:5px}
+.ausboss-h3s-raw .ausboss-h3s-row{align-items:flex-start;flex-wrap:nowrap}
+.ausboss-h3s-raw .ausboss-h3s-note{flex:1;min-width:0}
+.ausboss-h3s-raw .ausboss-compact-action{margin-top:4px;flex:none}
 .ausboss-h3s-part textarea{background:${T.card};min-height:42px;max-height:112px;field-sizing:content}
+.ausboss-h3s-raw textarea{min-height:120px;max-height:320px;font-size:11px}
 .ausboss-h3s-thumb{position:relative;height:100%;min-height:62px;border:0;padding:0;border-radius:${RADIUS_XS}px;background:${T.well} center/cover no-repeat;color:${T.ink};cursor:pointer;overflow:hidden}
 .ausboss-h3s-thumb b{position:absolute;left:4px;top:4px;padding:3px 5px;border-radius:${RADIUS_XS}px;background:rgba(0,0,0,.66);font:700 10px/1 ${FONT_UI}}
 .ausboss-h3s-thumb.blank{background:${T.fill}}
