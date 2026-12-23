@@ -225,6 +225,37 @@ def write_take(paths, images, audio):
     os.replace(part, paths["video"])
 
 
+def write_lead(path, images):
+    """The end of the part before, made again so it runs into this one. The join shows it instead of the old end."""
+    count, height, width = images.shape[:3]
+    part = path.with_suffix(".part")
+    writer = ClipWriter(part, width, height, 48000, crf=10)
+    for image in images:
+        writer.picture(as_bytes(image))
+    writer.close(fit_sound(None, count * 48000 // FPS, 48000))
+    os.replace(part, path)
+
+
+def write_end(path, video, audio):
+    """The end of a take the way H3 made it, before it became a clip. The next part starts on this exact picture."""
+    from safetensors.torch import save_file
+
+    part = path.with_suffix(".part")
+    save_file({"video": video.float().cpu().contiguous(), "audio": audio.float().cpu().contiguous()}, str(part))
+    os.replace(part, path)
+
+
+def read_end(path):
+    """What write_end kept, or None for a take from before there was one."""
+    from safetensors.torch import load_file
+
+    try:
+        kept = load_file(str(path))
+    except Exception:  # Missing or cut short: the part starts on the clip's frames instead.
+        return None
+    return kept if {"video", "audio"} <= set(kept) else None
+
+
 def frames_of(path):
     import av
 
@@ -246,13 +277,27 @@ def end_of_take(paths, count):
     return torch.from_numpy(np.stack(last)).float() / 255.0, sound
 
 
+def with_lead(frames, lead):
+    """The frames of a take, its last ones swapped for lead."""
+    held = deque()
+    for pixels in frames:
+        held.append(pixels)
+        if len(held) > len(lead):
+            yield held.popleft()
+    yield from lead if len(held) == len(lead) else held
+
+
 def join_takes(path, takes, width, height, sound=None, song=None, notes=None, step=lambda done: None):
-    """One video of the takes, in order. sound replaces what H3 made, and song goes under it: (AUDIO, level)."""
+    """One video of the takes, in order. sound replaces what H3 made, and song goes under it: (AUDIO, level).
+
+    A take with a "lead" shows how the one before it ends, so nothing jumps where they meet."""
     rate, waves = 48000, []
     writer = ClipWriter(path, width, height, rate, crf=16, notes=notes)
     for number, take in enumerate(takes):
         before = writer.count
-        for pixels in frames_of(take["video"]):
+        after = takes[number + 1].get("lead") if number + 1 < len(takes) else None
+        lead = list(frames_of(after)) if after is not None and os.path.isfile(after) else []
+        for pixels in with_lead(frames_of(take["video"]), lead):
             writer.picture(pixels)
         samples = round(writer.count / FPS * rate) - round(before / FPS * rate)
         wave = fit_sound(read_sound(str(take["sound"]), rate=rate), samples, rate)

@@ -22,20 +22,38 @@ N = load("node_h3_studio")
 calls = []
 
 
+class Nested:
+    """ComfyUI's picture and sound in one, as H3 hands them over."""
+
+    def __init__(self, tensors):
+        self.tensors = list(tensors)
+
+
+def pixels_of(video):
+    """A stand-in for H3's decoder: 17 frames for every 5 steps, each frame in the shade of its step."""
+    frames = [step for step in range(video.shape[2]) for _ in range(1 if step % 5 == 0 else 4)]
+    shades = video.mean((0, 1, 3, 4))[frames]
+    return torch.ones(len(frames), video.shape[3] * 16, video.shape[4] * 16, 3) * shades[:, None, None, None]
+
+
 def fake_core(name, **inputs):
     calls.append((name, inputs))
     if name in ("MiniMaxH3ImageToVideo", "MiniMaxH3ReferenceToVideo"):
-        return "positive", {"length": inputs["length"], "width": inputs["width"], "height": inputs["height"]}
+        return [["words", {}]], {"length": inputs["length"], "width": inputs["width"], "height": inputs["height"]}
     if name == "MiniMaxH3AddGuide":
-        return ("guided",)
+        return (inputs["positive"],)
     if name == "SamplerCustomAdvanced":
-        return (inputs["latent_image"],)
+        latent = inputs["latent_image"]
+        steps, size = (latent["length"] - 5) // 17 * 5 + 2, (latent["height"] // 16, latent["width"] // 16)
+        shade = torch.linspace(0.2, 0.8, steps)[None, None, :, None, None]
+        grain = torch.linspace(-0.01, 0.01, 24)[None, :, None, None, None]
+        video = (shade + grain).expand(1, 24, steps, *size).clone()
+        return ({"samples": Nested((video, torch.ones(1, 64, 1, round(latent["length"] / 24 * 40))))},)
     if name == "VAEDecode":
-        latent = inputs["samples"]
-        shade = torch.linspace(0.2, 0.8, latent["length"])[:, None, None, None]
-        return (torch.ones(latent["length"], latent["height"], latent["width"], 3) * shade,)
+        return (pixels_of(inputs["samples"]["samples"].tensors[0]),)
     if name == "VAEDecodeAudio":
-        return ({"waveform": torch.ones(1, 2, round(inputs["samples"]["length"] / 24 * 44100)) * 0.25, "sample_rate": 44100},)
+        steps = inputs["samples"]["samples"].tensors[1].shape[-1]
+        return ({"waveform": torch.ones(1, 2, round(steps / 40 * 44100)) * 0.25, "sample_rate": 44100},)
     if name == "BasicScheduler":
         return (torch.tensor([1.0, 0.0]),)
     return ("x",)
@@ -59,11 +77,14 @@ class WholeRun(unittest.TestCase):
         comfy = types.ModuleType("comfy")
         comfy.model_management = Interrupts
         comfy.cli_args = types.SimpleNamespace(args=types.SimpleNamespace(disable_metadata=False))
+        comfy.nested_tensor = types.SimpleNamespace(NestedTensor=Nested)
+        helpers = types.ModuleType("node_helpers")
+        helpers.conditioning_set_values = lambda positive, values: [[words, {**rest, **values}] for words, rest in positive]
         latest = types.ModuleType("comfy_api.latest")
         latest.InputImpl = types.SimpleNamespace(VideoFromFile=lambda path: path)
         graph = types.ModuleType("comfy_execution.graph_utils")
         graph.ExecutionBlocker = type("ExecutionBlocker", (), {"__init__": lambda self, message: None})
-        sys.modules.update({"comfy": comfy, "comfy.model_management": Interrupts, "comfy.cli_args": comfy.cli_args,
+        sys.modules.update({"node_helpers": helpers, "comfy.nested_tensor": comfy.nested_tensor, "comfy": comfy, "comfy.model_management": Interrupts, "comfy.cli_args": comfy.cli_args,
                             "comfy_api": types.ModuleType("comfy_api"), "comfy_api.latest": latest,
                             "comfy_execution": types.ModuleType("comfy_execution"), "comfy_execution.graph_utils": graph})
 
@@ -76,6 +97,59 @@ class WholeRun(unittest.TestCase):
     def made(self):
         return sum(name == "SamplerCustomAdvanced" for name, _ in calls)
 
+    def guides(self):
+        """What each part made in this run was shown at its start."""
+        return [inputs["conditioning"][0][1].get("minimax_keyframes") for name, inputs in calls if name == "BasicGuider"]
+
+    def test_a_take_from_before_still_starts_the_next_part(self):
+        self.run_it(project(project="older", until="aaaa"))
+        rows = N.planned(N.read_studio(project(project="older")))
+        paths = N.take_paths(N.project_folder(N.read_studio(project(project="older"))), "aaaa", rows[0]["key"])
+        paths["end"].unlink()  # Takes made before this version have none.
+        calls.clear()
+        self.run_it(project(project="older"))
+        guide = next(inputs for name, inputs in calls if name == "MiniMaxH3AddGuide")
+        self.assertEqual((self.made(), tuple(guide["image"].shape)), (1, (39, 640, 640, 3)))
+        self.assertAlmostEqual(guide["audio"]["waveform"].shape[-1] / guide["audio"]["sample_rate"], 1.625, delta=0.001)
+        self.assertAlmostEqual(float(guide["image"][-1].mean()), 0.8, delta=0.02)
+
+    def test_a_new_shot_starts_the_way_it_did(self):
+        shot = json.loads(project(project="shots"))
+        shot["parts"][1]["cut"] = True
+        self.run_it(json.dumps(shot))
+        guide = next(inputs for name, inputs in calls if name == "MiniMaxH3AddGuide")
+        self.assertEqual(guide["image"].shape[0], 5)
+        self.assertEqual(list((Path(BASE) / "output/h3_studio/shots").glob("*_lead.mp4")), [])
+
+    def test_the_join_shows_the_end_that_runs_into_the_next_part(self):
+        text = project(project="leads")
+        rows = N.planned(N.read_studio(text))
+        path = self.run_it(text)["result"][0]
+        folder = Path(BASE) / "output/h3_studio/leads"
+        lead = next(folder.glob("bbbb_*_lead.mp4"))
+        self.assertEqual(sum(1 for _ in M.frames_of(lead)), N.LEAD)
+        M.write_lead(lead, torch.ones(N.LEAD, 640, 640, 3))  # White, so it shows where the join puts it.
+        for record in folder.glob("joined_*.json"):
+            record.unlink()
+        path = self.run_it(text)["result"][0]
+        ends = rows[0]["length"]
+        white = [number for number, frame in enumerate(M.frames_of(path)) if number < ends + 5 and frame.mean() > 245]
+        self.assertEqual(white, list(range(ends - N.LEAD, ends)))
+        # A take kept over another part before it has the end of the wrong part, so the join leaves it out.
+        again = json.loads(text)
+        again["parts"][0]["seed"], again["parts"][1]["pick"] = 99, rows[1]["key"]
+        path = self.run_it(json.dumps(again))["result"][0]
+        self.assertFalse([frame for number, frame in enumerate(M.frames_of(path)) if number < ends + 5 and frame.mean() > 245])
+
+    def test_every_part_keeps_the_colours_of_the_one_before(self):
+        torch.manual_seed(1)
+        real = torch.randn(1, 24, 47, 8, 8)
+        before = real[:, :, :12]
+        harsher = real * 1.03 + 0.02  # What H3 does to a part it carries on from.
+        self.assertLess(float((N.steady(harsher, before) - real).abs().max()), 0.001)
+        flat = N.steady(torch.zeros(1, 24, 47, 8, 8), before)
+        self.assertTrue(bool(torch.isfinite(flat).all()))
+
     def test_run_redo_and_join(self):
         path = self.run_it(project())["result"][0]
         self.assertEqual(self.made(), 2)
@@ -84,13 +158,14 @@ class WholeRun(unittest.TestCase):
         self.assertEqual(sum(1 for _ in M.frames_of(path)), frames)
         sound = M.read_sound(path)
         self.assertAlmostEqual(sound["waveform"].shape[-1] / 48000, frames / 24, delta=0.05)
-        guide = next(inputs for name, inputs in calls if name == "MiniMaxH3AddGuide")
-        self.assertEqual(tuple(guide["image"].shape), (39, 640, 640, 3))
-        self.assertAlmostEqual(guide["audio"]["waveform"].shape[-1] / guide["audio"]["sample_rate"], 1.625, delta=0.001)
+        # The next part starts on the exact end of the one before, not on a clip of it.
+        self.assertNotIn("MiniMaxH3AddGuide", [name for name, _ in calls])
+        guide = self.guides()[1][0]
+        self.assertEqual((guide["resolved_frame_index"], tuple(guide["latent"].shape)), (0, (1, 24, 12, 40, 40)))
+        self.assertEqual(guide["audio_latent"].shape[-1], 65)
+        self.assertAlmostEqual(float(guide["latent"][:, :, -1].mean()), 0.8, delta=0.001)
         shift = next(inputs for name, inputs in calls if name == "MiniMaxH3SigmaShift")
         self.assertEqual((shift["shift_video"], shift["shift_audio"]), (12.0, 3.0))
-        # The next part starts on the shade the one before ended with.
-        self.assertAlmostEqual(float(guide["image"][-1].mean()), 0.8, delta=0.02)
         calls.clear()
         self.assertEqual(self.run_it(project())["result"][0], path)
         self.assertEqual(calls, [])

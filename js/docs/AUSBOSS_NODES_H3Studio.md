@@ -92,6 +92,8 @@ part. You read them first and pick **Use these**.
 ## If something looks wrong
 
 - **The person changes over time.** Put the hair and clothes in The whole video, or use References with a picture.
+- **The colours get harsher and the picture blotchy in a long video.** Its parts were made with an older version. Press
+  **Redo all** and make them again.
 - **The light flickers.** Say where steady light comes from, like *steady daylight from a window*, and redo the first
   part that flickers.
 - **Thin lines or scratches over the picture.** Press **Redo** on that part.
@@ -102,6 +104,12 @@ part. You read them first and pick **Use these**.
 
 - A part that carries on starts from the last 39 frames (1.6 seconds) of the one before, picture and sound.
   A new shot starts from 5 frames, enough to keep the people and the place.
+- Those 39 frames are kept the way H3 made them, in a small file beside the take, so nothing is lost on the way to the next
+  part. H3 also makes every part a little harsher than the one before. The studio measures that on the 39 frames both parts
+  share, and takes it out of the new part.
+- The finished video shows the last second of a part made again together with the part after it, so the two run into each
+  other. **Play all** plays the takes as they are, so a join can look rougher there than in the finished video.
+- New shots, and parts that carry on from a take made before this was added, start on the clip's own frames instead.
 - H3 makes lengths in steps of 17 frames at 24 a second, so 5 seconds can come out as 5.2. A part runs up to 15 seconds,
   or 13.4 when it carries on.
 - Draft is 832 × 480 and Full is 1344 × 768 for a wide video.
