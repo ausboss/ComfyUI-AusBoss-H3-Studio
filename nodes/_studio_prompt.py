@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import re
 
 from ._h3_prompt_helpers import write_prompt
 from ._h3_script_helpers import FRAME_WORDS, LOOKS, lower_first
-from ._studio_plan import EDIT, FPS, KEEP, REFS, START, SWAP, has_line, part_pictures, used_video
+from ._studio_plan import EDIT, FPS, KEEP, REFS, START, SWAP, part_pictures, speaks, used_video
 
 CUT_TO = re.compile(r"^\s*(?:hard\s+)?cut\s+to\b\s*:?\s*", re.I)
 A_PLACE = re.compile(r"^(?:the|an?)\s[^,.!?]{1,40},", re.I)  # "The street, a bus passes"
@@ -93,8 +94,13 @@ def reference_prompt(studio, row, voice=False):
 
 
 def part_prompt(studio, row):
+    """What H3 gets for one part: the prompt typed for it, or the one written from its words."""
+    return row["part"].raw or written_prompt(studio, row)
+
+
+def written_prompt(studio, row):
     if studio.mode == REFS:
-        voice = studio.voice is not None and has_line(f"{studio.story} {row['part'].text}")
+        voice = studio.voice is not None and speaks(studio, replace(row["part"], raw=""))
         return reference_prompt(studio, row, voice)
     starts = studio.mode == START and row["index"] == 0 and bool(studio.pictures) and not row["keeps"]
     ends = studio.mode == START and row["last"] and len(studio.pictures) > 1

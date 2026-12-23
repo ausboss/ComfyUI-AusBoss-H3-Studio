@@ -71,6 +71,19 @@ finished video.
 - Go back to the old words and the old take comes back. Nothing is made twice.
 - **Stop** keeps every part that was done.
 
+## Change the exact prompt
+
+Press **Prompt** on a part to see what H3 really gets for it, word for word. Change it if you want more control:
+
+- The button turns to **Own prompt**, and that part runs on what you typed. Its line and sounds, and *The whole video*,
+  are not used for it any more. They turn grey to show that.
+- **Back to my words** drops your changes. So does emptying the box.
+- Seconds in a prompt can start early. A part that carries on first replays the end of the part before it, and that
+  counts: the line under the box says where your part begins.
+- The arrows show the prompt each older take was made with.
+- In **References**, the pictures a part shows H3 are still the ones named in its line with @1, @2. The first of them is
+  `<Picture 1>` in the prompt.
+
 ## Let a text model write the lines
 
 Connect a small text model, such as Qwen3-VL 8B, to **writer**. **Write the parts** turns your idea into one line for each

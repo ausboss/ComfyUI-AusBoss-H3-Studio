@@ -26,6 +26,7 @@ LONGEST_SECONDS = 15
 MOST_PARTS = 24
 MOST_PICTURES = 9
 MOST_TEXT = 8000
+MOST_PROMPT = 20000
 
 WORDS, START, REFS = "words", "start", "refs"
 MODES = (WORDS, START, REFS)
@@ -52,6 +53,7 @@ class Part:
     id: str
     text: str = ""
     sound: str = ""  # What this part sounds like. Empty: the same as the whole video.
+    raw: str = ""  # The part's own prompt, word for word. Empty: the studio writes it.
     seconds: float = 5.0
     cut: bool = False
     seed: int | None = None
@@ -142,6 +144,7 @@ def read_studio(text):
                 id=name,
                 text=_text(row.get("text")).strip(),
                 sound=_text(row.get("sound"), 1000).strip(),
+                raw=_text(row.get("raw"), MOST_PROMPT).strip(),
                 seconds=_number(row.get("seconds"), SHORTEST_SECONDS, LONGEST_SECONDS, 5.0),
                 cut=bool(row.get("cut")),
                 seed=_seed(row.get("seed")),
@@ -248,6 +251,11 @@ def has_line(text):
     return bool(re.search(r'["\u201c][^"\u201d]+["\u201d]', text))
 
 
+def speaks(studio, part):
+    """Whether somebody says a line in this part, so the voice clip goes along."""
+    return has_line(part.raw or f"{studio.story} {part.text}")
+
+
 def take_paths(folder, part_id, key):
     base = Path(folder) / f"{part_id}_{key}"
     return {kind: base.with_name(base.name + end) for kind, end in
@@ -297,10 +305,12 @@ def plan(studio, folder, mark=lambda name: name, own=None):
         last = index == len(studio.parts) - 1
         follows = index > 0 and not (part.cut and studio.mode == REFS)
         keeps = index == 0 and video is not None and video["job"] == KEEP
-        carry = CARRY_CUT if follows and part.cut and part.text.strip() else CARRY if follows or keeps else 0
+        carry = CARRY_CUT if follows and part.cut and (part.text.strip() or part.raw) else CARRY if follows or keeps else 0
         frames = frames_for(part.seconds, carry)
         seed = part.seed if part.seed is not None else (studio.seed + index) % 2**63
         recipe = {**shared, "sound": part.sound or studio.sound, "text": part.text, "cut": part.cut and index > 0, "frames": frames, "seed": seed}
+        if part.raw:  # Its own prompt says all of it, so a change to the words does not make this part again.
+            recipe.update({"raw": part.raw, **dict.fromkeys(("story", "sound", "music", "look", "text"), "")})
         if studio.mode == REFS:
             recipe["pictures"] = [[number, mark(picture["file"]), picture["job"]] for number, picture in part_pictures(studio, index).items()]
         if studio.mode == START and index == 0 and pictures and not keeps:
@@ -311,7 +321,7 @@ def plan(studio, folder, mark=lambda name: name, own=None):
             recipe["video"] = [mark(video["file"]), video["job"], video["end"]]
         elif video is not None and video["job"] in READS_ALONG:
             recipe["video"] = [mark(video["file"]), video["job"], video["start"], at, video["keep_sound"]]
-        if voice is not None and has_line(f"{studio.story} {part.text}"):
+        if voice is not None and speaks(studio, part):
             recipe["voice"] = [mark(voice["file"]), voice["start"]]
         itself = digest(recipe)
         key = digest([itself, before if follows else ""])
@@ -371,6 +381,6 @@ def problem_in(studio):
     if video is not None and video["job"] == SWAP:
         return ""
     for number, part in enumerate(studio.parts, 1):
-        if not part.text and not studio.story:
+        if not part.text and not part.raw and not studio.story:
             return f"Type what happens in part {number}."
     return ""

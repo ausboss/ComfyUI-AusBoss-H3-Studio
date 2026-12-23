@@ -111,6 +111,25 @@ class WholeRun(unittest.TestCase):
         again["parts"][0]["pick"] = report[0]["key"]
         self.assertEqual(N.plan_report(json.dumps(again))["parts"][0]["seed"], 5)
 
+    def test_its_own_prompt_reaches_h3(self):
+        first = json.loads(project(project="raws"))
+        self.run_it(json.dumps(first))
+        report = N.plan_report(json.dumps(first))
+        self.assertEqual(report["prompts"], report["written"])
+        self.assertEqual([part["carry"] for part in report["parts"]], [0, 1.62])
+        calls.clear()
+        again = json.loads(json.dumps(first))
+        again["parts"][1]["raw"] = "Exactly this."
+        prompts = self.run_it(json.dumps(again))["result"][1]
+        sent = [inputs["prompt"] for name, inputs in calls if name == "MiniMaxH3ImageToVideo"]
+        self.assertEqual(sent, ["Exactly this."])
+        self.assertTrue(prompts.endswith("--- Part 2 ---\nExactly this."))
+        changed = N.plan_report(json.dumps(again))
+        self.assertEqual((changed["prompts"][1], changed["written"]), ("Exactly this.", report["written"]))
+        # The older take on the arrows shows the prompt it was made with.
+        again["parts"][1]["pick"] = report["parts"][1]["key"]
+        self.assertEqual(N.plan_report(json.dumps(again))["prompts"], report["prompts"])
+
     def test_only_the_models_a_run_needs(self):
         node = N.AusBossH3Studio()
         nothing = dict.fromkeys(N.MODEL_INPUTS)

@@ -35,7 +35,7 @@ export function newId(random = Math.random) {
   return id;
 }
 
-export const newPart = (words = {}) => ({ id: newId(), text: "", sound: "", seconds: 5, cut: false, seed: null, pick: "", ...words });
+export const newPart = (words = {}) => ({ id: newId(), text: "", sound: "", raw: "", seconds: 5, cut: false, seed: null, pick: "", ...words });
 
 export function newProject() {
   return {
@@ -63,7 +63,7 @@ export function readProject(text) {
   const seen = new Set();
   const ownId = (id) => { const good = /^[a-z0-9]{4,24}$/.test(id) && !seen.has(id) ? id : newId(); seen.add(good); return good; };
   const parts = (Array.isArray(saved.parts) ? saved.parts : []).filter((part) => part && typeof part === "object").slice(0, MOST_PARTS).map((part) => newPart({
-    id: ownId(String(part.id ?? "")), text: String(part.text ?? ""), sound: String(part.sound ?? ""), seconds: number(part.seconds, SHORTEST, LONGEST, 5), cut: Boolean(part.cut),
+    id: ownId(String(part.id ?? "")), text: String(part.text ?? ""), sound: String(part.sound ?? ""), raw: String(part.raw ?? ""), seconds: number(part.seconds, SHORTEST, LONGEST, 5), cut: Boolean(part.cut),
     seed: part.seed ?? null, pick: String(part.pick ?? ""),
   }));
   return {
@@ -155,6 +155,18 @@ export function readSeed(text) {
   const words = String(text).trim();
   if (!words) return null;
   return /^\d{1,16}$/.test(words) && Number.isSafeInteger(Number(words)) ? Number(words) : undefined;
+}
+
+// A part's own prompt, or "" when the box is empty or says what the studio would write anyway.
+export function readPrompt(text, written = "") {
+  const words = String(text ?? "");
+  return [String(written ?? "").trim(), ""].includes(words.trim()) ? "" : words;
+}
+
+// Where a part starts inside its prompt. H3 first replays the end of the part before it, and that counts too.
+export function promptClock(plan) {
+  if (!plan?.carry) return "Seconds in the prompt count from the start of this part.";
+  return `Seconds in the prompt start ${plan.carry} s early: H3 first replays the end of the part before. This part begins at ${plan.carry} s.`;
 }
 
 // ◀ and ▶ on a part: the take to show next, or "" at the end. Takes come oldest first.
