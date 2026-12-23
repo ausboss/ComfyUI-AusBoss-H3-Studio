@@ -17,18 +17,20 @@ import time
 
 from ._route_errors import safe_route_error
 from ._studio_media import (
-    clip_seconds, end_of_take, join_takes, media_mark, media_path, picture_size, read_clip, read_picture, read_sound,
-    video_size, write_take,
+    clip_seconds, end_of_take, join_takes, media_mark, media_path, picture_size, read_clip, read_end, read_picture, read_sound,
+    video_size, write_end, write_lead, write_take,
 )
 from ._studio_plan import (
     CARRY, FPS, LONGEST, READS_ALONG, REFS, START, digest, minutes_left, plan, problem_in, read_studio,
-    part_pictures, speaks, take_paths, used_pictures, used_video, used_voice, wanted,
+    part_pictures, speaks, steps_in, take_paths, used_pictures, used_video, used_voice, wanted,
 )
 from ._studio_prompt import ask_for_parts, part_prompt, read_parts, written_prompt
 
 EVENT = "ausboss.h3_studio"
 FOLDER = "h3_studio"
 VOICE_SECONDS = 10
+LEAD = 22  # How many frames of the part before are made again with the part that carries on from it.
+SOUND_STEPS = 40  # H3's own sound has this many steps a second.
 MODEL_INPUTS = ("model", "ref_model", "clip", "vae", "audio_vae", "writer")
 NEEDS = {
     "model": "Connect MiniMax H3's text and frames model (fl2va) to model.",
@@ -103,6 +105,18 @@ def let_go():
     comfy.model_management.soft_empty_cache()
 
 
+def steady(video, before):
+    """A part in the colours and contrast of the one before it.
+
+    Both hold the same moment: the end of the part before, and H3's copy of it at the start of this part. H3's copy comes
+    out a little harsher every time, and over a long video that adds up. So the difference is taken out of the whole part."""
+    copy = video[:, :, : before.shape[2]]
+    over = (0, 2, 3, 4)
+    level, wanted_level = copy.mean(over, keepdim=True), before.mean(over, keepdim=True)
+    spread = before.std(over, keepdim=True) / copy.std(over, keepdim=True).clamp(min=1e-4)
+    return (video - level) * spread.clamp(0.8, 1.25) + wanted_level
+
+
 class Run:
     """One queued run of a studio node."""
 
@@ -163,7 +177,17 @@ class Run:
             return end_of_take(take_paths(self.folder, before["id"], before["key"]), row["carry"])
         return None, None
 
-    def conditioning(self, row, prompt):
+    def end_before(self, row):
+        """The end of the part before as H3 made it, for a part that carries on from it. None when it was not kept."""
+        if not row["follows"] or row["carry"] != CARRY:
+            return None
+        before = self.rows[row["index"] - 1]
+        end = read_end(take_paths(self.folder, before["id"], before["key"])["end"])
+        if end is None or tuple(end["video"].shape[2:]) != (steps_in(CARRY), row["height"] // 16, row["width"] // 16):
+            return None
+        return end
+
+    def conditioning(self, row, prompt, end=None):
         """What H3 gets to see and hear for one part: (positive, latent)."""
         studio, models = self.studio, self.models
         size = {"width": row["width"], "height": row["height"], "length": row["frames"]}
@@ -196,10 +220,18 @@ class Run:
                     frames["last_frame"] = read_picture(pictures[1]["file"])
             positive, latent = core("MiniMaxH3ImageToVideo", clip=models["clip"], vae=models["vae"], prompt=prompt, **size, **frames)
 
-        images, sound = self.start_of(row)
-        if reads and video["keep_sound"]:
-            # The clip's own sound for the whole part, so the mouths follow it.
-            sound = read_sound(media_path(video["file"]), clip_from, row["frames"] / FPS) or sound
+        images, sound = self.start_of(row) if end is None else (None, None)
+        # The clip's own sound for the whole part, so the mouths follow it.
+        along = read_sound(media_path(video["file"]), clip_from, row["frames"] / FPS) if reads and video["keep_sound"] else None
+        sound = along or sound
+        if end is not None:
+            import node_helpers
+
+            guides = list(positive[0][1].get("minimax_keyframes", []))
+            guide = {"resolved_frame_index": 0, "latent": end["video"]}
+            if along is None:
+                guide["audio_latent"] = end["audio"]
+            positive = node_helpers.conditioning_set_values(positive, {"minimax_keyframes": [*guides, guide]})
         if images is not None or sound is not None:
             guide = {name: value for name, value in (("image", images), ("audio", sound)) if value is not None}
             positive = core(
@@ -211,29 +243,43 @@ class Run:
     def make(self, row, number, count):
         """Makes one part and saves it as a take."""
         import comfy.model_management
+        import comfy.nested_tensor
+        import torch
 
         comfy.model_management.throw_exception_if_processing_interrupted()
         began = time.time()
         prompt = part_prompt(self.studio, row)
         self.say(part=row["id"], state="making", number=number, count=count)
         logging.info("AusBoss H3 Studio | part %d of %d, %d frames", row["index"] + 1, len(self.rows), row["frames"])
-        positive, latent = self.conditioning(row, prompt)
+        end = self.end_before(row)
+        positive, latent = self.conditioning(row, prompt, end)
         model, sampler, sigmas = self.sampler()
         guider = core("BasicGuider", model=model, conditioning=positive)[0]
         noise = core("RandomNoise", noise_seed=row["seed"])[0]
         made = core("SamplerCustomAdvanced", noise=noise, guider=guider, sampler=sampler, sigmas=sigmas, latent_image=latent)[0]
         del positive, latent, guider, model
         self.say(part=row["id"], state="saving", number=number, count=count)
+        video, sound = (piece.cpu().float() for piece in made["samples"].tensors)
+        if end is not None:
+            # The real end of the part before takes the place of H3's copy of it, so the two run into each other.
+            video = steady(video, end["video"])
+            video = torch.cat([end["video"], video[:, :, end["video"].shape[2] :]], 2)
+        made = {"samples": comfy.nested_tensor.NestedTensor((video, sound))}
         if self.studio.tiled:
             images = core("VAEDecodeTiled", samples=made, vae=self.models["vae"], tile_size=512, overlap=64, temporal_size=64, temporal_overlap=8)[0]
         else:
             images = core("VAEDecode", samples=made, vae=self.models["vae"])[0]
         audio = core("VAEDecodeAudio", samples=made, vae=self.models["audio_vae"])[0]
-        images = images.reshape(-1, *images.shape[-3:])[row["carry"] :]
+        images = images.reshape(-1, *images.shape[-3:])
+        lead, images = images[: row["carry"]], images[row["carry"] :]
         audio = {"waveform": audio["waveform"][..., round(row["carry"] / FPS * audio["sample_rate"]) :], "sample_rate": audio["sample_rate"]}
         paths = take_paths(self.folder, row["id"], row["key"])
         self.folder.mkdir(parents=True, exist_ok=True)
         write_take(paths, images, audio)
+        if end is not None:
+            write_lead(paths["lead"], lead[-LEAD:])
+        whole = round(row["frames"] / FPS * SOUND_STEPS)
+        write_end(paths["end"], video[:, :, -steps_in(CARRY) :], sound[..., :whole][..., -round(CARRY / FPS * SOUND_STEPS) :])
         notes = {
             "itself": row["itself"], "before": row["before"], "width": row["width"], "height": row["height"],
             "frames": int(images.shape[0]), "all_frames": row["frames"], "seed": row["seed"], "text": row["part"].text,
@@ -300,7 +346,11 @@ def joined(run, rows, prefix, notes):
         music = read_sound(media_path(song["file"]), song["start"], frames / FPS)
         under = (music, song["level"]) if music is not None else None
     run.say(state="joining", count=len(rows))
-    join_takes(path, [take_paths(folder, row["id"], row["key"]) for row in rows], width, height, sound, under, notes)
+    takes = [take_paths(folder, row["id"], row["key"]) for row in rows]
+    for take, row in zip(takes, rows):
+        if row["jumps"]:  # A kept take that was made for another part before it.
+            take.pop("lead")
+    join_takes(path, takes, width, height, sound, under, notes)
     record.write_text(json.dumps({"file": os.path.relpath(path, output)}), encoding="utf-8")
     return path
 

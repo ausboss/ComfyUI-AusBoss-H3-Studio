@@ -189,6 +189,11 @@ def frames_for(seconds, carry):
     return min(frames, LONGEST)
 
 
+def steps_in(frames):
+    """How many steps of H3's own video hold this many frames. Only for lengths on its grid, such as 5, 22 and 39."""
+    return (frames - 5) // 17 * 5 + 2
+
+
 def shape_of(studio, own=None):
     """(width, height), on the grid of 32 H3 works in. own is the shape of the first picture or the video."""
     if studio.shape != "own":
@@ -259,7 +264,8 @@ def speaks(studio, part):
 def take_paths(folder, part_id, key):
     base = Path(folder) / f"{part_id}_{key}"
     return {kind: base.with_name(base.name + end) for kind, end in
-            (("video", ".mp4"), ("sound", ".flac"), ("picture", ".jpg"), ("notes", ".json"))}
+            (("video", ".mp4"), ("sound", ".flac"), ("picture", ".jpg"), ("notes", ".json"), ("end", "_end.safetensors"),
+             ("lead", "_lead.mp4"))}
 
 
 def read_take(folder, part_id, key):
