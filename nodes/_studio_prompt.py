@@ -59,7 +59,7 @@ def words_prompt(studio, row, pictures=0, ends=False):
         opening = "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\n"
     return (
         f"{opening}integrated_multimodal_description: {scene}\n\n"
-        f"overall_soundscape: {sentence(row["part"].sound or studio.sound) or QUIET}\n\n"
+        f"overall_soundscape: {sentence(row['part'].sound or studio.sound) or QUIET}\n\n"
         f"non_diegetic_music: {sentence(studio.music) or NO_MUSIC}"
     )
 
