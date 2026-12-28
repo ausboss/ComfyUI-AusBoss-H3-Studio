@@ -43,6 +43,14 @@ class Plan(unittest.TestCase):
     def states(self, project):
         return [(row["ready"], row["why"]) for row in self.rows(project)]
 
+    def test_a_song_they_sing_belongs_to_the_part_it_plays_in(self):
+        song = {"file": "song.wav", "start": 4}
+        under, sung, later = (self.rows(studio(song={**song, **more})) for more in ({}, {"sing": True}, {"sing": True, "start": 9}))
+        plain = self.rows(studio())
+        self.assertEqual([row["key"] for row in plain], [row["key"] for row in under])  # Only laid under it, so no part changes.
+        for one, two, three in zip(under, sung, later):
+            self.assertEqual(3, len({one["itself"], two["itself"], three["itself"]}))
+
     def test_lengths_sit_on_the_grid(self):
         for seconds in (3, 3.5, 5, 8, 12, 15):
             for carry in (0, P.CARRY):

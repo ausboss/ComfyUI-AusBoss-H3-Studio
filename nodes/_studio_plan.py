@@ -118,6 +118,7 @@ def _media(value, jobs=(), otherwise=""):
         "end": _number(value.get("end"), 0, 86400, 0.0),
         "level": _number(value.get("level"), 0, 1, 0.5),
         "keep_sound": bool(value.get("keep_sound")),
+        "sing": bool(value.get("sing")),
     }
 
 
@@ -252,6 +253,11 @@ def used_voice(studio):
     return studio.voice if studio.mode == REFS else None
 
 
+def sung_song(studio):
+    """The song people in the video sing, or None when it only plays under it."""
+    return studio.song if studio.song and studio.song["sing"] else None
+
+
 def has_line(text):
     return bool(re.search(r'["\u201c][^"\u201d]+["\u201d]', text))
 
@@ -329,6 +335,8 @@ def plan(studio, folder, mark=lambda name: name, own=None):
             recipe["video"] = [mark(video["file"]), video["job"], video["start"], at, video["keep_sound"]]
         if voice is not None and speaks(studio, part):
             recipe["voice"] = [mark(voice["file"]), voice["start"]]
+        if sung_song(studio) is not None:
+            recipe["song"] = [mark(studio.song["file"]), studio.song["start"], at]
         itself = digest(recipe)
         key = digest([itself, before if follows else ""])
         takes = takes_of(folder, part.id)

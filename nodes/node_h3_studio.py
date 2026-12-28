@@ -22,7 +22,7 @@ from ._studio_media import (
 )
 from ._studio_plan import (
     CARRY, FPS, LONGEST, READS_ALONG, REFS, START, digest, minutes_left, plan, problem_in, read_studio,
-    part_pictures, speaks, steps_in, take_paths, used_pictures, used_video, used_voice, wanted,
+    part_pictures, speaks, steps_in, sung_song, take_paths, used_pictures, used_video, used_voice, wanted,
 )
 from ._studio_prompt import ask_for_parts, part_prompt, read_parts, written_prompt
 
@@ -223,6 +223,12 @@ class Run:
         images, sound = self.start_of(row) if end is None else (None, None)
         # The clip's own sound for the whole part, so the mouths follow it.
         along = read_sound(media_path(video["file"]), clip_from, row["frames"] / FPS) if reads and video["keep_sound"] else None
+        song = sung_song(studio)
+        if song is not None:
+            # H3 hears the part of the song that plays here, the carried seconds included.
+            along = read_sound(media_path(song["file"]), max(0.0, song["start"] + (row["at"] - row["carry"]) / FPS), row["frames"] / FPS)
+            if along is None:
+                raise ValueError(f"Your song ends before part {row['index'] + 1}. Use fewer or shorter parts, or a longer song.")
         sound = along or sound
         if end is not None:
             import node_helpers
@@ -344,7 +350,10 @@ def joined(run, rows, prefix, notes):
     under = None
     if song is not None:
         music = read_sound(media_path(song["file"]), song["start"], frames / FPS)
-        under = (music, song["level"]) if music is not None else None
+        if song["sing"]:
+            sound = music or sound  # The song itself, not H3's copy of it.
+        else:
+            under = (music, song["level"]) if music is not None else None
     run.say(state="joining", count=len(rows))
     takes = [take_paths(folder, row["id"], row["key"]) for row in rows]
     for take, row in zip(takes, rows):
