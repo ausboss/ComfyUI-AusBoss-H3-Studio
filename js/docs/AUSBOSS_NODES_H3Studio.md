@@ -52,7 +52,8 @@ finished video, or has the people in it sing it.
 1. Add your **Song** and pick **They sing it**.
 2. Set **Song from** to the second where you want it to start.
 3. Press **As long as the song** to add enough parts for the whole song, or leave it out for a short clip.
-4. Say who sings in each part. If you know the words, put them in quotes: *@1 sings "Come on home"*.
+4. Say who sings in each part, and put the words of that part in quotes: *@1 sings "Come on home"*. It works without the
+   words too, but the mouth fits better with them.
 5. Make the parts one by one, like any other video.
 
 The mouths follow the voice in the song. **The finished video plays your song and nothing else**, so the Sound and Music
