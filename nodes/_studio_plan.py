@@ -226,6 +226,7 @@ def used_pictures(studio):
 def part_pictures(studio, index):
     """{number: picture} for one part of a References video: the ones it names with @1, and the ones that count for
     every part. So a part never shows H3 a thing it has no words for, and changing a picture only remakes its parts.
+    When no part names any, nobody has to: they all go along.
     The picture the video starts or ends on is a person like any other in a part that names it somewhere in between."""
     numbered = dict(enumerate(studio.pictures, 1))
     named = {int(number) for number in re.findall(r"@(\d)\b", f"{studio.story} {studio.parts[index].text}")}
@@ -240,7 +241,7 @@ def part_pictures(studio, index):
         and index != (0 if numbered[number]["job"] == "start on it" else len(studio.parts) - 1)
     }
     alone = not named & {*people, *between} and (not fresh or not words or not anywhere & set(people) or bool(PRONOUN.search(words)))
-    chosen = set()
+    chosen = set() if anywhere else {number for number, picture in numbered.items() if picture["job"] not in ("start on it", "end on it")}
     for number, picture in list(numbered.items()):
         job = picture["job"]
         if job in ("start on it", "end on it"):

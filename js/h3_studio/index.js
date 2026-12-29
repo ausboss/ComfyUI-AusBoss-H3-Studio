@@ -690,7 +690,7 @@ class Studio {
     if (badge) {
       const at = el("button", "ausboss-h3s-at", badge);
       at.type = "button";
-      at.title = `Put ${badge} in the words you are typing`;
+      at.title = `Click to type ${badge}. You only need it to say who does what`;
       at.addEventListener("pointerdown", (event) => event.preventDefault());
       at.addEventListener("click", () => this.name(badge));
       tile.append(at);

@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -63,13 +64,26 @@ class Plan(unittest.TestCase):
         self.assertNotIn("sings", W.part_prompt(project, second))
         self.assertTrue(studio(parts=parts).parts[0].sings)
 
-    def test_a_part_without_singing_shows_its_people_at_once(self):
+    def test_sentences_get_no_times_of_their_own(self):
         pictures = [{"file": "a.png", "job": "person"}]
-        text = "A wooden table. @1 sits alone and listens. She smiles."
-        for sing, times in ((False, True), (True, False)):
-            parts = [{"id": "aaaa", "text": text, "sings": False}]
-            project = studio(mode="refs", story="A tavern at night.", song={"file": "song.wav", "sing": sing}, pictures=pictures, parts=parts)
-            self.assertEqual(times, "At 00:0" in W.part_prompt(project, self.rows(project)[0]))
+        for text, times in (("A wooden table. @1 sits alone. She smiles. Keep her face as in the picture.", []), ("0-2s @1 sits. 2-5s She smiles.", ["At 00:02.000"])):
+            for song in (None, {"file": "song.wav", "sing": True}):
+                parts = [{"id": "aaaa", "text": text, "sings": False}]
+                project = studio(mode="refs", story="A tavern at night. Warm light.", song=song, pictures=pictures, parts=parts)
+                self.assertEqual(times, re.findall(r"At \d\d:\d\d\.\d+", W.part_prompt(project, self.rows(project)[0])))
+
+    def test_nobody_has_to_type_a_name(self):
+        def first(text, *jobs, **words):
+            pictures = [{"file": f"{number}.png", "job": job} for number, job in enumerate(jobs)]
+            project = studio(mode="refs", story="", pictures=pictures, parts=[{"id": "aaaa", "text": text}], **words)
+            return list(P.part_pictures(project, 0)), W.part_prompt(project, self.rows(project)[0])
+        song = {"song": {"file": "song.wav", "sing": True}}
+        for text, jobs, words in (("The man hands the woman a cup.", ("person", "person"), {}), ("She waves a sword.", ("person", "thing"), {}), ("She walks in.", ("person", "outfit", "place", "style"), {}),
+                                  ('"Come on home"', ("person", "person"), song), ("She sings with a guitar.", ("person", "thing"), song), ("A car drives by.", ("thing",), {})):
+            shown, prompt = first(text, *jobs, **words)
+            self.assertEqual(shown, list(range(1, len(jobs) + 1)), text)
+            for number in shown:
+                self.assertIn(f"<Subject {number}>", prompt.partition("detailed_description:")[2] if jobs[number - 1] != "style" else prompt, text)
 
     def test_a_kept_take_only_fits_its_own_stretch_of_the_song(self):
         song = {"file": "song.wav", "sing": True}
