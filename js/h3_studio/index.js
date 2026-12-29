@@ -135,7 +135,7 @@ class Studio {
         if (this.plan.width && this.plan.height) this.stage.style.setProperty("--h3s-shape", (this.plan.width / this.plan.height).toFixed(3));
         if (sang && !plan.error) { // Other words for a part let go of its kept take. The rest keep theirs.
           this.sang = null;
-          const other = this.project.parts.filter((part) => part.pick && String(this.planOf(part.id)?.lyrics) !== sang.get(part.id));
+          const other = this.project.parts.filter((part) => part.pick && sang.get(part.id) && JSON.stringify(this.planOf(part.id)?.lyrics) !== sang.get(part.id));
           for (const part of other) part.pick = "";
           if (other.length) this.save();
         }
@@ -493,7 +493,7 @@ class Studio {
     const cap = el("div", "ausboss-h3s-cap", "Lyrics");
     this.tap = compactAction("Tap along", "Plays the song. Tap at the start of every line, and it gets its time.");
     this.tap.addEventListener("click", () => (this.tapping ? this.endTap() : this.startTap()));
-    this.language = this.select(S.LANGUAGES, this.project.language, "The language they sing in", (language) => { this.change({ language }); this.drawMore(); });
+    this.language = this.select(S.LANGUAGES, this.project.language, "The language they sing in", (language) => this.setLanguage(language));
     cap.append(this.language, this.tap);
     this.lyrics = this.area("Paste the words of the song, a line each. Then press Tap along to give every line its time.\nWords with times, like [0:12.5] Come on home, work right away.", 4, (lyrics) => this.setLyrics(lyrics));
     this.lyricsNote = el("div", "ausboss-h3s-note");
@@ -522,19 +522,32 @@ class Studio {
   }
 
   setLyrics(lyrics) {
-    this.sang ??= new Map(this.project.parts.map((part) => [part.id, String(this.planOf(part.id)?.lyrics)]));
+    this.sang ??= new Map(this.project.parts.map((part) => [part.id, JSON.stringify(this.planOf(part.id)?.lyrics)]));
     this.project.lyrics = lyrics;
     this.save();
     this.drawLyrics();
   }
 
+  // Only the parts with words in them are made again in another language.
+  setLanguage(language) {
+    const { project } = this;
+    project.language = language;
+    const said = /["\u201c]/.test(project.story);
+    for (const part of project.parts) if (!part.raw.trim() && (said || /["\u201c]/.test(part.text) || this.planOf(part.id)?.lyrics?.length)) part.pick = "";
+    this.save();
+    this.drawMore();
+    this.drawLyrics();
+  }
+
   startTap() {
+    const each = S.oneTimeEach(this.project.lyrics);
+    if (each !== this.project.lyrics) this.setLyrics(each);
     const lines = S.readLyrics(this.project.lyrics);
     const untimed = S.nextLine(lines, -1, true);
     this.line = untimed < 0 ? S.nextLine(lines) : untimed;
     if (this.line < 0) { showToast({ severity: "warn", detail: "Paste the words of the song first, a line each." }); this.lyrics.focus(); return; }
     this.player.pause();
-    this.tapping = true;
+    this.tapping = this.project.song.file;
     this.singer.src = viewUrl(S.viewQuery(this.project.song.file));
     const before = lines.slice(0, this.line).findLast((line) => line.time !== null);
     this.singer.currentTime = before ? Math.max(0, before.time - 1) : this.project.song.start;
@@ -556,7 +569,8 @@ class Studio {
     const last = lines.findLastIndex((line, index) => line.words && (this.line < 0 || index < this.line));
     if (last < 0) return;
     const before = lines.slice(0, last).findLast((line) => line.time !== null);
-    this.singer.currentTime = Math.max(0, Math.max(before?.time ?? 0, (lines[last].time ?? 0) - 3));
+    this.singer.currentTime = Math.max(before?.time ?? this.project.song.start, (lines[last].time ?? 0) - 3);
+    this.singer.play().catch(() => {});
     this.line = last;
     this.setLyrics(S.timeLine(this.project.lyrics, last, null));
     this.tapNow.focus({ preventScroll: true });
@@ -571,7 +585,7 @@ class Studio {
 
   drawLyrics() {
     const { project } = this;
-    if (this.tapping && !project.song?.sing) { this.endTap(); return; }
+    if (this.tapping && (!project.song?.sing || project.song.file !== this.tapping)) { this.endTap(); return; }
     this.lyricsBox.hidden = !project.song?.sing;
     this.heard.hidden = Boolean(project.song?.sing); // The song is all the finished video plays.
     if (document.activeElement !== this.lyrics) this.lyrics.value = project.lyrics;
@@ -596,6 +610,7 @@ class Studio {
       row.addEventListener("click", () => {
         this.line = index;
         if (line.time !== null) this.singer.currentTime = Math.max(0, line.time - 2);
+        this.singer.play().catch(() => {});
         this.drawLyrics();
         this.tapNow.focus({ preventScroll: true });
       });
@@ -617,7 +632,7 @@ class Studio {
     this.file = this.field("h3_studio", "What the finished video's file is called", (value) => { if (this.fileName) this.fileName.value = value || "h3_studio"; this.askPlan(); });
     this.tiled = panelSwitch("", "Turns the last step into small tiles. For cards that run out of memory at the end of a part.");
     this.tiled.addEventListener("click", () => { this.change({ tiled: !this.project.tiled }, { release: false }); this.drawMore(); });
-    this.speaks = this.select(S.LANGUAGES, this.project.language, "The language of the words in quotes and of the lyrics", (language) => { this.change({ language }); this.drawLyrics(); });
+    this.speaks = this.select(S.LANGUAGES, this.project.language, "The language of the words in quotes and of the lyrics", (language) => this.setLanguage(language));
     line("Look", this.look);
     line("Seed", this.seed);
     line("Speed", this.speed);

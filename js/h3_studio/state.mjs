@@ -201,21 +201,33 @@ export function fitSong(project, seconds, hasTake = () => false) {
 
 // ---- the words of the song: one line each, with the second it starts in front, "[0:12.5] Come on home" ----
 
-const STAMPS = /^(?:\s*\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\])+/;
+const STAMPS = /^(?:\s*\[\d{1,3}:\d{1,2}(?:[.:,]\d+)?\])+/;
 
 // Every line as typed: its first time in seconds, or null, and its words. A heading such as [Chorus] has no words.
 export function readLyrics(text) {
   return String(text ?? "").split(/\r?\n/).map((line) => {
     const stamps = line.match(STAMPS)?.[0] ?? "";
-    const first = stamps.match(/(\d+):(\d+(?:[.:]\d+)?)/);
-    const words = line.slice(stamps.length).replace(/<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g, "").trim();
-    return { time: first ? Number(first[1]) * 60 + Number(first[2].replace(":", ".")) : null, words: /^\[[^\]]*\]$/.test(words) ? "" : words };
+    const first = stamps.match(/(\d+):(\d+(?:[.:,]\d+)?)/);
+    const words = line.slice(stamps.length).replace(/<\d{1,3}:\d{1,2}(?:[.:,]\d+)?>|\[[^\]]*\]/g, "").trim();
+    return { time: first ? Number(first[1]) * 60 + Number(first[2].replace(/[:,]/, ".")) : null, words: /[\p{L}\p{N}]/u.test(words) ? words : "" };
   });
 }
 
 export function stampOf(seconds) {
   const tenths = Math.max(0, Math.round(seconds * 10));
   return `[${Math.floor(tenths / 600)}:${((tenths % 600) / 10).toFixed(1).padStart(4, "0")}]`;
+}
+
+// A line with two times is sung twice. For tapping along it becomes two lines, in the order they are sung.
+export function oneTimeEach(text) {
+  const all = String(text ?? "").split(/\r?\n/);
+  if (!all.some((line) => /^(?:\s*\[[\d:.,]+\]){2}/.test(line))) return all.join("\n");
+  const lines = all.flatMap((line) => {
+    const stamps = line.match(STAMPS)?.[0].match(/\[[^\]]*\]/g) ?? [];
+    return stamps[1] ? stamps.map((stamp) => `${stamp} ${line.replace(STAMPS, "").trim()}`) : [line];
+  });
+  const time = (line) => readLyrics(line)[0].time;
+  return lines.filter((line) => time(line) === null).concat(lines.filter((line) => time(line) !== null).sort((a, b) => time(a) - time(b))).join("\n");
 }
 
 // The words with one line's time written in front of it, or taken away with null.

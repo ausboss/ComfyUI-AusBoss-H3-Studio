@@ -235,7 +235,11 @@ def part_pictures(studio, index):
     words = studio.parts[index].text
     fresh = index == 0 or studio.parts[index].cut
     # The first person is in a part that names nobody, unless it is a new shot of something else altogether.
-    alone = not named & set(people) and (not fresh or not words or not anywhere & set(people) or bool(PRONOUN.search(words)))
+    between = {
+        number for number in named & set(numbered) if numbered[number]["job"] in ("start on it", "end on it")
+        and index != (0 if numbered[number]["job"] == "start on it" else len(studio.parts) - 1)
+    }
+    alone = not named & {*people, *between} and (not fresh or not words or not anywhere & set(people) or bool(PRONOUN.search(words)))
     chosen = set()
     for number, picture in list(numbered.items()):
         job = picture["job"]
@@ -289,8 +293,7 @@ def own_lyrics(text):
 
 def prompt_has_line(prompt):
     """The same for a whole prompt. H3's own form marks what is said with <d>."""
-    quotes = re.finditer(r'["\u201c][^"\u201d]+["\u201d]', prompt)
-    return "<d>" in prompt or any(not SIGN_CUE.search(prompt[: quote.start()]) for quote in quotes)
+    return "<d>" in prompt or own_lyrics(prompt)
 
 
 def speaks(studio, part):
@@ -348,11 +351,27 @@ def plan(studio, folder, mark=lambda name: name, own=None):
     if sung_song(studio):  # The song is all the finished video plays, so these change nothing.
         shared["sound"] = shared["music"] = ""
     rows, at, before = [], 0, ""
+
+    def carried(index):
+        """How many frames of the one before a part starts on."""
+        part = studio.parts[index]
+        if index > 0 and not (part.cut and studio.mode == REFS):
+            return CARRY_CUT if part.cut and (part.text.strip() or part.raw) else CARRY
+        return CARRY if index == 0 and video is not None and video["job"] == KEEP else 0
+
+    def lines_of(index):
+        """The lyrics that are sung in a part. Every part counts, so a line always has exactly one."""
+        starts, second = [row["at"] / FPS for row in rows], at / FPS
+        for later in range(index, len(studio.parts)):
+            starts.append(second)
+            second += (frames_for(studio.parts[later].seconds, carried(later)) - carried(later)) / FPS
+        return lines_between(studio.lyrics, [0, *(studio.song["start"] + start for start in [*starts, second]), 1e9])[index + 1]
+
     for index, part in enumerate(studio.parts):
         last = index == len(studio.parts) - 1
         follows = index > 0 and not (part.cut and studio.mode == REFS)
         keeps = index == 0 and video is not None and video["job"] == KEEP
-        carry = CARRY_CUT if follows and part.cut and (part.text.strip() or part.raw) else CARRY if follows or keeps else 0
+        carry = carried(index)
         frames = frames_for(part.seconds, carry)
         seed = part.seed if part.seed is not None else (studio.seed + index) % 2**63
         recipe = {**shared, "sound": "" if sung_song(studio) else part.sound or studio.sound, "text": part.text, "cut": part.cut and index > 0, "frames": frames, "seed": seed}
@@ -373,16 +392,14 @@ def plan(studio, folder, mark=lambda name: name, own=None):
         words = []
         if sings_in(studio, part):
             lips = studio.mode == REFS and video is not None and video["job"] in (SWAP, EDIT)  # Those keep the clip's own.
-            if studio.lyrics and not lips and not own_lyrics(part.text):
-                begins = studio.song["start"] + at / FPS
-                around = [0, begins, begins + (frames - carry) / FPS, 1e9]
-                words = lines_between(studio.lyrics, around)[1]
-            if words and not part.raw:
+            if studio.lyrics and not lips and not part.raw and not own_lyrics(part.text):
+                words = lines_of(index)
+            if words:
                 recipe["lyrics"] = words
             recipe["song"] = [mark(studio.song["file"]), round(studio.song["start"] + at / FPS, 3)]
         takes = takes_of(folder, part.id)
         fits = {take["key"]: take for take in takes if take.get("width") == width and take.get("height") == height}
-        if studio.language != LANGUAGES[0] and not part.raw and (words or ((studio.mode == REFS or sings_in(studio, part)) and QUOTES.search(f"{studio.story} {part.text}"))):
+        if studio.language != LANGUAGES[0] and not part.raw and (words or ((studio.mode == REFS or sings_in(studio, part)) and own_lyrics(f"{studio.story} {part.text}"))):
             recipe["language"] = studio.language
         # Low memory changes how a take is made, not what is in it. So one made the other way still counts.
         for tiled in (studio.tiled, not studio.tiled, studio.tiled):

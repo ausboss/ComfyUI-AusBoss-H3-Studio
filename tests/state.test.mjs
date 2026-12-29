@@ -187,3 +187,9 @@ test("lyrics keep their times in front of each line", () => {
   assert.equal(S.timeLine(text, 2, null).split("\n")[2], "Come on home");
   assert.equal(S.stampOf(59.97), "[1:00.0]");
 });
+
+test("a line that is sung twice becomes two lines to tap", () => {
+  assert.equal(S.oneTimeEach("[0:12.5][1:05.0] Come on home\n[0:20] Snow"), "[0:12.5] Come on home\n[0:20] Snow\n[1:05.0] Come on home");
+  assert.equal(S.oneTimeEach("[Chorus]\n[0:20] Snow"), "[Chorus]\n[0:20] Snow");
+  assert.deepEqual(S.readLyrics("\ufeff[0:12,50] [Softly] Home\n[0:14] \u266a"), [{ time: 12.5, words: "Home" }, { time: 14, words: "" }]);
+});

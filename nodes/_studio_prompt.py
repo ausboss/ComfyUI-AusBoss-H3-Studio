@@ -16,7 +16,7 @@ NO_MUSIC = "N/A"
 QUIET = "The natural sound of the place continues throughout."
 SINGING = r"(?:sing|rap|chant|hum)(?:s|ing|ping|ming)?"
 SINGS = re.compile(rf"\b{SINGING}\b", re.I)
-VERB = re.compile(rf"\b(?=(?:(?:is|are|was|were|keeps?|starts?|begins?|\w+ to)\s+)?(?:\w+ly\s+)?{SINGING}\b)", re.I)  # "is softly singing"
+DOES_IT = re.compile(r"(?:\b(?:is|are|was|were|will|keeps?|starts?|begins?|\w+ to)\s+)*(?:\b\w+ly\s+)?$", re.I)  # "is softly" singing
 STAND_IN = "zqlyric"
 QUOTED = re.compile(r'[ \t]*,?[ \t]*["\u201c]([^"\u201c\u201d]+)["\u201d][.,;!?]?')
 ONLY_THE_SONG = "Only the song is heard, its singing voice and its music."
@@ -39,16 +39,30 @@ def new_shot(text):
     return f"the camera cuts to a new view. {text[:1].upper()}{sentence(text)[1:]}"
 
 
+def singing(text):
+    """(where it starts, where it ends) of the words that say somebody sings, or None. A humming fan is not somebody."""
+    found = []
+    for verb in SINGS.finditer(text):
+        starts = DOES_IT.search(text, 0, verb.start()).start()
+        found.append((starts, verb.end()))
+        if starts < verb.start() or not re.fullmatch(r"(?:sing|rap|chant|hum)\w*ing", verb.group(0), re.I):
+            return found[-1]
+    return found[0] if found else None
+
+
 def with_lines(text, lines):
     """A part's words with the lines of the song that are sung in it, right where its words say somebody sings."""
+    lines = [line for line in (re.sub('["\u201c\u201d]', "", line).strip() for line in lines) if line]
     if not lines:
         return text
-    words = " ".join(line if line[-1] in ".,!?;:" else line + "," for line in (line.replace('"', "") for line in lines) if line).rstrip(",;:")
-    verb = SINGS.search(text)
+    words = " ".join(line if line[-1] in ".,!?;:" else line + "," for line in lines).rstrip(",;:")
+    verb = singing(text)
     if not verb:
         return f'"{words}" {text}'.strip()  # On their own in front, they are what the singer of the part sings.
-    ends = re.search(r"[.!?;\n]|$", text[verb.end() :]).start() + verb.end()
-    return f'{text[:ends]}, "{words}"{text[ends:]}'
+    ends = re.search(r"[.!?;\n]|$", text[verb[1] :]).start() + verb[1]
+    if SIGN_CUE.search(text[:ends] + ", ") and not SPEECH_CUE.search(text[:ends] + ", "):
+        ends = verb[1]  # "sings on the stage under a neon sign": in front of the sign, or they read as the words on it.
+    return f'{text[:ends].rstrip(" ,")}, "{words}"{text[ends:]}'
 
 
 def take_lyrics(text, put, language="English"):
@@ -72,7 +86,8 @@ def sung_words(text, language="English"):
         text = f"The singer sings the song{text}" if QUOTED.match(text) else f"The singer is in the shot and sings the song. {text}"
     text, lines = take_lyrics(text, lambda _, words: f", {words}", language)
     if lines:  # H3 wants to know whose the sung words are.
-        text = VERB.sub("(S1) ", text, count=1)
+        at = singing(text)[0]
+        text = f"{text[:at]}(S1) {text[at:]}"
     return f"{text if text.endswith('</d>') else sentence(text)} {LIPS.format(who='the singer')}"
 
 
@@ -133,11 +148,15 @@ def put_song(prompt, text, lyrics, singers, silent):
         one = f"(?:{'|'.join(map(re.escape, singers))})" if singers else r"<Subject \d>"
         together = rf"(?:{one}(?:, and |, | and ))*{one}(?=(?: [\w'-]+){{0,6}}? {SINGING}\b)"
         body = re.sub(together, lambda match: re.sub(r"<Subject \d>", number, match.group(0)), body, flags=re.I)
+        stretches = re.split(rf"({STAND_IN}[a-z])", body, flags=re.I)
         for who in singers:  # Named further from the word, as in "@1 looks at @2 and sings".
-            at = body.rfind(who, 0, body.lower().find(STAND_IN))
-            if who not in voices and at >= 0:
+            places = [place for place in range(0, len(stretches) - 1, 2) if who in stretches[place]]
+            if who not in voices and places:
+                place = next((place for place in reversed(places) if "(S" not in stretches[place]), places[-1])
                 voices.append(who)
-                body = f"{body[: at + len(who)]} (S{len(voices)}){body[at + len(who) :]}"
+                before, _, after = stretches[place].rpartition(who)
+                stretches[place] = f"{before}{who} (S{len(voices)}){after}"
+        body = "".join(stretches)
     body = re.sub(rf"[\s,]*{STAND_IN}([a-z])[.,;]?", lambda match: f", {lyrics[ord(match.group(1).lower()) - 97]}", body, flags=re.I)
     lines = [LIPS.format(who=who) for who in singers or ["the singer"]] + [SILENT.format(speaker=who) for who in silent]
     return head + mark + " ".join([body, *lines]) + tail + rest
