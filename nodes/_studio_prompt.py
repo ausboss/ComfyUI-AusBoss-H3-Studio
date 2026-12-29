@@ -14,9 +14,9 @@ CUT_TO = re.compile(r"^\s*(?:hard\s+)?cut\s+to\b\s*:?\s*", re.I)
 A_PLACE = re.compile(r"^(?:the|an?)\s[^,.!?]{1,40},", re.I)  # "The street, a bus passes"
 NO_MUSIC = "N/A"
 QUIET = "The natural sound of the place continues throughout."
-SINGING = r"(?:sing|rap|chant|hum)s?"
-SINGS = re.compile(r"\b(?:sing|rap|chant|hum)(?:s|ing|ping|ming)?\b", re.I)
-VERB = re.compile(rf"(?<!to )\b(?={SINGING}\b)", re.I)
+SINGING = r"(?:sing|rap|chant|hum)(?:s|ing|ping|ming)?"
+SINGS = re.compile(rf"\b{SINGING}\b", re.I)
+VERB = re.compile(rf"\b(?=(?:(?:is|are|was|were|keeps?|starts?|begins?|\w+ to)\s+)?(?:\w+ly\s+)?{SINGING}\b)", re.I)  # "is softly singing"
 STAND_IN = "zqlyric"
 QUOTED = re.compile(r'[ \t]*,?[ \t]*["\u201c]([^"\u201c\u201d]+)["\u201d][.,;!?]?')
 ONLY_THE_SONG = "Only the song is heard, its singing voice and its music."
@@ -118,8 +118,14 @@ def put_song(prompt, text, lyrics, singers, silent):
                 voices.append(match.group(0))
             return f"{match.group(0)} (S{voices.index(match.group(0)) + 1})"
 
-        together = rf"(?:<Subject \d>(?:, and |, | and ))*<Subject \d>(?=(?: \w+ly)? {SINGING}\b)"
+        one = f"(?:{'|'.join(map(re.escape, singers))})" if singers else r"<Subject \d>"
+        together = rf"(?:{one}(?:, and |, | and ))*{one}(?=(?: [\w'-]+){{0,6}}? {SINGING}\b)"
         body = re.sub(together, lambda match: re.sub(r"<Subject \d>", number, match.group(0)), body, flags=re.I)
+        for who in singers:  # Named further from the word, as in "@1 looks at @2 and sings".
+            at = body.rfind(who, 0, body.lower().find(STAND_IN))
+            if who not in voices and at >= 0:
+                voices.append(who)
+                body = f"{body[: at + len(who)]} (S{len(voices)}){body[at + len(who) :]}"
     body = re.sub(rf"[\s,]*{STAND_IN}([a-z])[.,;]?", lambda match: f", {lyrics[ord(match.group(1).lower()) - 97]}", body, flags=re.I)
     lines = [LIPS.format(who=who) for who in singers or ["the singer"]] + [SILENT.format(speaker=who) for who in silent]
     return head + mark + " ".join([body, *lines]) + tail + rest

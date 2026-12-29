@@ -144,12 +144,20 @@ export function release(project) {
   for (const part of project.parts) part.pick = "";
 }
 
+// Boxes that step back because nothing reads them: typing there keeps the takes.
+const readIn = (project, part, name) => !(part.raw.trim() && ["text", "sound"].includes(name)) && !(project.song?.sing && name === "sound");
+export const readAnywhere = (project, names) => names.some((name) => !(project.song?.sing && ["sound", "music"].includes(name)));
+
 export function editPart(project, id, change) {
   const part = project.parts.find((one) => one.id === id);
   if (!part) return;
+  const matters = Object.keys(change).some((name) => readIn(project, part, name));
   Object.assign(part, change);
-  if (!("pick" in change)) part.pick = "";
+  if (!("pick" in change) && matters) part.pick = "";
 }
+
+// What a file is, in the tile it lands in. A video put on a voice or a song is there for its sound.
+export const kindIn = (slot, kind) => (kind === "video" && ["voice", "song"].includes(slot) ? "audio" : kind);
 
 export function movePart(project, id, step) {
   const from = project.parts.findIndex((part) => part.id === id);

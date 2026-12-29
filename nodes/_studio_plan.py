@@ -16,6 +16,8 @@ import os
 from pathlib import Path
 import re
 
+from ._h3_script_helpers import SIGN_CUE, read_script
+
 FPS = 24
 CARRY = 39  # The frames a part starts on: the end of the one before.
 # A new shot only needs to see who and what was there, and the full 39 are more likely to leave lines on the new view.
@@ -217,7 +219,8 @@ def used_pictures(studio):
 
 def part_pictures(studio, index):
     """{number: picture} for one part of a References video: the ones it names with @1, and the ones that count for
-    every part. So a part never shows H3 a thing it has no words for, and changing a picture only remakes its parts."""
+    every part. So a part never shows H3 a thing it has no words for, and changing a picture only remakes its parts.
+    The picture the video starts or ends on is a person like any other in a part that names it somewhere in between."""
     numbered = dict(enumerate(studio.pictures, 1))
     named = {int(number) for number in re.findall(r"@(\d)\b", f"{studio.story} {studio.parts[index].text}")}
     anywhere = {int(number) for number in re.findall(r"@(\d)\b", " ".join([studio.story, *(part.text for part in studio.parts)]))}
@@ -228,12 +231,12 @@ def part_pictures(studio, index):
     # The first person is in a part that names nobody, unless it is a new shot of something else altogether.
     alone = not named & set(people) and (not fresh or not words or not anywhere & set(people) or bool(PRONOUN.search(words)))
     chosen = set()
-    for number, picture in numbered.items():
+    for number, picture in list(numbered.items()):
         job = picture["job"]
-        if job == "start on it":
-            use = index == 0
-        elif job == "end on it":
-            use = index == len(studio.parts) - 1
+        if job in ("start on it", "end on it"):
+            use = index == (0 if job == "start on it" else len(studio.parts) - 1)
+            if not use and number in named:
+                numbered[number], use = {**picture, "job": "person"}, True
         elif number in named or job == "style":
             use = True
         elif job in ("person", "character sheet"):
@@ -266,12 +269,21 @@ def sings_in(studio, part):
 
 
 def has_line(text):
-    return bool(re.search(r'["\u201c][^"\u201d]+["\u201d]', text))
+    """Whether somebody says something in a part's words, read the way its prompt is written. A sign's words do not count."""
+    return any(moment.speech for moment in read_script(text).moments)
+
+
+def prompt_has_line(prompt):
+    """The same for a whole prompt. H3's own form marks what is said with <d>."""
+    quotes = re.finditer(r'["\u201c][^"\u201d]+["\u201d]', prompt)
+    return "<d>" in prompt or any(not SIGN_CUE.search(prompt[: quote.start()]) for quote in quotes)
 
 
 def speaks(studio, part):
     """Whether somebody says a line in this part, so the voice clip goes along. A sung line has the song's own voice."""
-    return not sings_in(studio, part) and has_line(part.raw or f"{studio.story} {part.text}")
+    if sings_in(studio, part):
+        return False
+    return prompt_has_line(part.raw) if part.raw else has_line(f"{studio.story}\n{part.text}")
 
 
 def take_paths(folder, part_id, key):
@@ -346,10 +358,14 @@ def plan(studio, folder, mark=lambda name: name, own=None):
             recipe["voice"] = [mark(voice["file"]), voice["start"]]
         if sings_in(studio, part):
             recipe["song"] = [mark(studio.song["file"]), round(studio.song["start"] + at / FPS, 3)]
-        itself = digest(recipe)
-        key = digest([itself, before if follows else ""])
         takes = takes_of(folder, part.id)
         fits = {take["key"]: take for take in takes if take.get("width") == width and take.get("height") == height}
+        # Low memory changes how a take is made, not what is in it. So one made the other way still counts.
+        for tiled in (studio.tiled, not studio.tiled, studio.tiled):
+            itself = digest({**recipe, "tiled": tiled})
+            key = digest([itself, before if follows else ""])
+            if key in fits:
+                break
         # A kept take only fits the stretch of the song it was made to.
         kept = part.pick if part.pick in fits and fits[part.pick].get("song") == recipe.get("song") else ""
         take = fits.get(kept or key)

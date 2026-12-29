@@ -221,6 +221,43 @@ class WholeRun(unittest.TestCase):
         shown = self.run_it(project(project="until", until="aaaa"))["ui"]["ausboss_h3_studio"][0]
         self.assertEqual((self.made(), shown["whole"], shown["subfolder"]), (1, False, "h3_studio/until"))
 
+    def test_the_video_up_to_a_part_holds_the_takes_on_screen(self):
+        first = json.loads(project(project="upto", until="aaaa"))
+        mark = lambda: N.join_record(N.read_studio(json.dumps(first)), N.planned(N.read_studio(json.dumps(first)))[:1], "clip")
+        self.run_it(json.dumps(first))
+        self.assertTrue(N.joined_before(*mark()))
+        first["parts"][0]["seed"] = 9
+        self.assertFalse(N.joined_before(*mark()))  # The file is there, and holds another take.
+        self.run_it(json.dumps(first))
+        self.assertTrue(N.joined_before(*mark()))
+        self.assertEqual(len(list((Path(BASE) / "output/h3_studio/upto").glob("up_to_part_1*.mp4"))), 1)
+
+    def test_the_panel_finds_the_finished_video_of_older_takes(self):
+        first = project(project="back")
+        path = self.run_it(first)["result"][0]
+        again = json.loads(first)
+        again["parts"][1]["seed"], again["until"] = 9, "bbbb"
+        self.run_it(json.dumps(again))
+        self.assertEqual(N.plan_report(first, "clip")["joined"], {"filename": Path(path).name, "subfolder": "", "type": "output"})
+        self.assertIsNone(N.plan_report(project(project="nothing"), "clip")["joined"])
+
+    def test_the_sound_does_not_stop_where_a_part_runs_on(self):
+        for cut in (False, True):
+            text = json.loads(project(project=f"sound{int(cut)}"))
+            text["parts"][1]["cut"] = cut
+            path = self.run_it(json.dumps(text))["result"][0]
+            ends = N.planned(N.read_studio(json.dumps(text)))[0]["length"] * 2000
+            low = float(M.read_sound(path)["waveform"][0, 0, ends - 2400 : ends + 2400].min())
+            (self.assertLess if cut else self.assertGreater)(low, 0.1 if cut else 0.23)
+
+    def test_its_own_prompt_does_not_need_the_words(self):
+        text = json.loads(project(project="unread", mode="refs", story="", pictures=[{"file": "a.png", "job": "place"}]))
+        text["parts"][1]["text"] = "@4 waves."
+        self.assertIn("@4", N.plan_report(json.dumps(text))["problem"])
+        text["parts"][1]["raw"] = "Exactly this."
+        report = N.plan_report(json.dumps(text))
+        self.assertEqual((report["problem"], report["prompts"][1], report["written"][1]), ("", "Exactly this.", ""))
+
     def test_the_parts_so_far_are_saved_like_a_finished_video(self):
         self.run_it(project(project="keep1", until="aaaa"))
         made = self.made()
@@ -257,7 +294,9 @@ class WholeRun(unittest.TestCase):
         for guide, row in zip(heard, rows):  # Each part hears its own stretch, the seconds it starts on included.
             second = 1 + (row["at"] - row["carry"]) / 24
             self.assertAlmostEqual(float(guide["audio"]["waveform"][0, 0, 0]), second * 0.9 / 8, delta=0.002)
-            self.assertAlmostEqual(guide["audio"]["waveform"].shape[-1] / 48000, row["frames"] / 24, delta=0.01)
+            self.assertAlmostEqual(guide["audio"]["waveform"].shape[-1] / 48000, row["frames"] / 24, delta=0.025)
+            steps = guide["audio"]["waveform"].shape[-1] / 48000 * N.SOUND_STEPS  # Part of a step makes H3 hear it late.
+            self.assertAlmostEqual(steps, round(steps), delta=0.002)
         self.assertNotIn("audio_latent", self.guides()[1][0])
         for take, row in zip([M.read_sound(N.take_paths(N.project_folder(N.read_studio(json.dumps(text))), row["id"], row["key"])["sound"]) for row in rows], rows):
             self.assertAlmostEqual(float(take["waveform"][0, 0, 24000]), (1.5 + row["at"] / 24) * 0.9 / 8, delta=0.004)
@@ -274,6 +313,10 @@ class WholeRun(unittest.TestCase):
         text["parts"][1]["sings"], text["song"]["start"] = True, 6
         with self.assertRaisesRegex(ValueError, "Your song ends before part 2"):
             self.run_it(json.dumps(text))
+        for start in (8, 60):
+            text["song"]["start"] = start
+            with self.assertRaisesRegex(ValueError, "past the end of your song, which runs 8 seconds"):
+                self.run_it(json.dumps(text))
         self.assertEqual(calls, [])
 
     def test_a_song_starts_with_the_video_it_keeps_going(self):

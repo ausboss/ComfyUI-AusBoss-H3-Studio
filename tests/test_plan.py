@@ -97,6 +97,12 @@ class Plan(unittest.TestCase):
             prompt = self.sung(text)
             self.assertEqual(names, "".join(n for n in "12" if f"lips of <Subject {n}> move" in prompt), text)
 
+    def test_h3_hears_whose_the_sung_words_are(self):
+        for text, start in (('@1 is singing "Come on home"', "<Subject 1> (S1) is singing, <d>"), ('@1 starts to sing "Come on home"', "<Subject 1> (S1) starts to sing, <d>"),
+                            ('@1 leans on the bar and sings "Come on home"', "<Subject 1> (S1) leans on"), ('@1 looks at @2 and sings "Come on home"', "<Subject 1> (S1) looks at <Subject 2> and")):
+            self.assertIn(start, self.sung(text), text)
+        self.assertIn("She (S1) is softly singing, <d>", self.sung('She is softly singing "Come on home"', "start", 1))
+
     def test_a_sung_line_in_plain_words(self):
         prompt = self.sung('She sings "Come on home" beside a sign that reads "OPEN"', "start", 1)
         self.assertIn('She (S1) sings, <d>[English] Come on home.</d> beside a sign that reads "OPEN"', prompt)
@@ -166,6 +172,20 @@ class Plan(unittest.TestCase):
         self.assertFalse(rows[1]["follows"])
         project.parts[0].text = "It waves."
         self.assertEqual(self.states(project), [(False, "changed"), (True, ""), (True, "")])
+
+    def test_low_memory_keeps_the_takes(self):
+        self.made(studio())
+        low = self.rows(studio(tiled=True))
+        self.assertTrue(all(row["ready"] for row in low))
+        # Turned on halfway, the parts made before it stay and the rest follow them.
+        half = studio(project="half", tiled=False)
+        half.parts[0].seed = 4
+        save(self.folder, self.rows(half)[0])
+        half.tiled = True
+        self.assertEqual([row["ready"] for row in self.made(half)], [True] * 3)
+        half.tiled = False
+        self.assertEqual([row["ready"] for row in self.rows(half)], [True] * 3)
+        self.assertEqual(self.states(studio(story="Else.", tiled=True))[0], (False, "changed"))
 
     def test_the_models_are_part_of_it(self):
         self.made(studio())
@@ -243,6 +263,26 @@ class Prompt(unittest.TestCase):
         self.assertIn("<Picture 9>", prompt)
         self.assertNotIn("@", prompt)
 
+    def test_any_number_of_people(self):
+        for count in range(1, 10):
+            for video in (None, {"file": "v.mp4", "job": "swap the person"}):
+                pictures = [{"file": f"{n}.png", "job": "person"} for n in range(count)]
+                words = " and ".join(f"@{n + 1}" for n in range(count)) + " wave."
+                project = studio(mode="refs", story="", video=video, pictures=pictures, parts=[{"id": "aaaa", "text": "" if video else words}])
+                self.assertIn(f"<Subject {count}>", self.prompts(project)[0])
+
+    def test_the_picture_it_starts_on_can_be_named_later(self):
+        project = studio(mode="refs", story="@1 in a street.", pictures=[{"file": "a.png", "job": "start on it"}, {"file": "b.png", "job": "end on it"}],
+                         parts=[{"id": "aaaa", "text": "@1 waves."}, {"id": "bbbb", "text": "@1 runs."}, {"id": "cccc", "text": "@1 stops."}])
+        self.assertEqual([[one["job"] for one in P.part_pictures(project, index).values()] for index in range(3)], [["start on it"], ["person"], ["person", "end on it"]])
+        self.assertIn("<Subject 1> runs", self.prompts(project)[1])
+
+    def test_words_on_a_sign_bring_no_voice(self):
+        for text, brings in (('@1 walks past a sign that reads "OPEN".', False), ('@1 says "Hello."', True), ('@1 waves. "Hello," she says.', True)):
+            project = studio(mode="refs", story="A street.", voice={"file": "v.wav"}, pictures=[{"file": "a.png", "job": "person"}], parts=[{"id": "aaaa", "text": text}])
+            self.assertEqual(P.speaks(project, project.parts[0]), brings, text)
+            self.assertEqual("<Audio 1>" in self.prompts(project)[0], brings, text)
+
     def test_a_part_only_gets_the_pictures_it_uses(self):
         jobs = ("person", "place", "thing", "end on it")
         project = studio(mode="refs", story="", pictures=[{"file": f"{n}.png", "job": job} for n, job in enumerate(jobs)], parts=[
@@ -279,7 +319,7 @@ class Prompt(unittest.TestCase):
 
     def test_a_spoken_line_in_its_own_prompt_brings_the_voice(self):
         voice = {"file": "v.wav"}
-        for raw, brings in (('She says: "Hi."', True), ("She waves.", False)):
+        for raw, brings in (('She says: "Hi."', True), ("She waves.", False), ("<Subject 1> (S1) says, <d>[English] Hi.</d>", True), ('A sign reads "OPEN".', False)):
             project = studio(mode="refs", voice=voice, pictures=[{"file": "a.png", "job": "person"}],
                              parts=[{"id": "aaaa", "text": '@1 says "Hello."', "raw": raw}])
             self.assertEqual(P.speaks(project, project.parts[0]), brings)

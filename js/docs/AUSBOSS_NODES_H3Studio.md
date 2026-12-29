@@ -118,7 +118,7 @@ part. You read them first and pick **Use these**.
 - **The mouth does not follow the song.** Put the words that are sung there in quotes, ask for a close-up, or press
   **Redo**.
 - **Somebody mouths the song who should not.** Say who sings, like *@1 sings*, or turn **Sings** off on that part.
-- **It runs out of memory at the end of a part.** Turn **Low memory** on under **More**.
+- **It runs out of memory at the end of a part.** Turn **Low memory** on under **More**. The parts you have stay as they are.
 
 ## Technical details
 

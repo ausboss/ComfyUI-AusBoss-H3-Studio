@@ -158,3 +158,22 @@ test("the video can run as long as the song", () => {
   assert.ok(S.fitSong(full, 10) > 9);
   assert.equal(full.parts.length, 4);
 });
+
+test("typing in a box that is not read keeps the take", () => {
+  const project = { ...S.newProject(), song: { file: "a.wav", sing: true } };
+  const [first, second] = project.parts;
+  const typed = (part, change) => { part.pick = "abc"; S.editPart(project, part.id, change); return part.pick; };
+  assert.equal(typed(first, { sound: "Rain" }), "abc");
+  assert.equal(typed(first, { text: "Hi" }), "");
+  second.raw = "Mine.";
+  assert.equal(typed(second, { text: "Hi" }), "abc");
+  assert.equal(typed(second, { raw: "Other." }), "");
+  assert.equal(S.readAnywhere(project, ["music"]), false);
+  project.song.sing = false;
+  assert.equal(typed(first, { sound: "Wind" }), "");
+  assert.equal(S.readAnywhere(project, ["music"]), true);
+});
+
+test("a video put on a sound tile is there for its sound", () => {
+  assert.deepEqual([S.kindIn("voice", "video"), S.kindIn("song", "video"), S.kindIn("", "video"), S.kindIn("video", "video"), S.kindIn("voice", "image")], ["audio", "audio", "video", "video", "image"]);
+});

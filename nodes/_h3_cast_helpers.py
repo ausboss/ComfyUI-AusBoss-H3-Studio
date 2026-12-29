@@ -158,7 +158,9 @@ def swap_appearances(text, jobs, video):
 
 
 # Where each person stands when two or more go and the script doesn't say, from left to right like the pictures.
-SPOTS = {2: ("left", "right"), 3: ("left", "centre", "right"), 4: ("far left", "left", "right", "far right")}
+SPOTS = {2: ("left", "right"), 3: ("left", "centre", "right"), 4: ("far left", "left", "right", "far right"),
+         5: ("far left", "left", "centre", "right", "far right")}
+COUNTED = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth")
 SAYS_WHO = re.compile(
     r"^(?:is|are|replaces|takes\s+the\s+place\s+of|goes\s+in\s+for|swaps?\s+(?:in\s+)?for|in\s+place\s+of|for|as)\b\s*"
     r"|^[:=\-\u2013\u2014>]+\s*",
@@ -300,7 +302,11 @@ class Cast:
         # can name who goes: "the child in the seat", or "@1 the man on the left. @2 the woman in red".
         self.swappers = [picture for picture in pictures if picture.job in (PERSON, SHEET)] if video == SWAP else []
         goes = len(self.swappers)
-        self.whos = [f"the person on the {spot}" for spot in SPOTS[goes]] if goes > 1 else [ONE_GOES]
+        self.whos = [ONE_GOES]
+        if goes in SPOTS:
+            self.whos = [f"the person on the {spot}" for spot in SPOTS[goes]]
+        elif goes > 1:
+            self.whos = [f"the {number} person from the left" for number in COUNTED[:goes]]
         self.replaced = subject_label(1) if video == SWAP else ""
         self.in_video = subject_label(last + 1) if video in (KEEP, REVOICE, EDIT) else ""
         self.people = [picture for picture in pictures if picture.job in (PERSON, SHEET, START)]

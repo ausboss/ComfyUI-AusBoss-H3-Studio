@@ -82,7 +82,7 @@ class Studio {
   // A change that reaches every part.
   change(words, { release = true } = {}) {
     Object.assign(this.project, words);
-    if (release) S.release(this.project);
+    if (release && S.readAnywhere(this.project, Object.keys(words))) S.release(this.project);
     this.save();
   }
 
@@ -252,7 +252,7 @@ class Studio {
 
   async take(files, slot = "") {
     for (const file of files) {
-      const kind = kindOf(file);
+      const kind = S.kindIn(slot, kindOf(file));
       try {
         const saved = { file: await this.upload(file), start: 0, end: 0, level: 0.5, keep_sound: false };
         const { project } = this;
@@ -484,7 +484,7 @@ class Studio {
     this.speed = this.select(S.SPEEDS, this.project.speed, "Has to match the speed LoRA on your model. Auto is Turbo for Words and Start picture, and Pika for References.", (speed) => this.change({ speed }));
     this.file = this.field("h3_studio", "What the finished video's file is called", (value) => { if (this.fileName) this.fileName.value = value || "h3_studio"; this.askPlan(); });
     this.tiled = panelSwitch("", "Turns the last step into small tiles. For cards that run out of memory at the end of a part.");
-    this.tiled.addEventListener("click", () => { this.change({ tiled: !this.project.tiled }); this.drawMore(); });
+    this.tiled.addEventListener("click", () => { this.change({ tiled: !this.project.tiled }, { release: false }); this.drawMore(); });
     line("Look", this.look);
     line("Seed", this.seed);
     line("Speed", this.speed);
@@ -588,7 +588,7 @@ class Studio {
     const video = mode === "refs" || project.video?.job === "keep going" ? project.video : null;
     this.tiles.append(this.tile("video", mode === "refs" ? "Video" : "Keep going from a video", video, "video", { under: video ? job : null, onRemove: () => { project.video = null; } }));
     if (mode === "refs") this.tiles.append(this.tile("voice", "Voice to copy", project.voice, "audio", { accept: "audio/*,video/*", under: project.voice ? el("div", "ausboss-h3s-note", "Voice") : null, onRemove: () => { project.voice = null; } }));
-    this.tiles.append(this.tile("song", "Song", project.song, "audio", { under: project.song ? el("div", "ausboss-h3s-note", "Song") : null, onRemove: () => { project.song = null; } }));
+    this.tiles.append(this.tile("song", "Song", project.song, "audio", { accept: "audio/*,video/*", under: project.song ? el("div", "ausboss-h3s-note", "Song") : null, onRemove: () => { project.song = null; } }));
 
     this.mediaSettings.replaceChildren();
     const time = (name, title, media, key, extra = {}) => {
@@ -921,7 +921,7 @@ class Studio {
 
   // The finished video is what plays when it still holds the takes on screen.
   joined() {
-    return this.project.result?.whole && this.plan?.joined && !this.standing().missing ? this.project.result : null;
+    return (!this.standing().missing && this.plan?.joined) || null;
   }
 
   isReady(id) {
