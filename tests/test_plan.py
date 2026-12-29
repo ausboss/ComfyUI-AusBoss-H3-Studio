@@ -50,6 +50,50 @@ class Plan(unittest.TestCase):
         self.assertEqual([row["key"] for row in plain], [row["key"] for row in under])  # Only laid under it, so no part changes.
         for one, two, three in zip(under, sung, later):
             self.assertEqual(3, len({one["itself"], two["itself"], three["itself"]}))
+        # The song is all that is heard, so other sounds change nothing.
+        loud = self.rows(studio(song={**song, "sing": True}, sound="Rain", music="Drums"))
+        self.assertEqual([row["key"] for row in sung], [row["key"] for row in loud])
+
+    def test_a_part_can_leave_the_singing_out(self):
+        parts = [{"id": "aaaa", "text": "She sings."}, {"id": "bbbb", "text": "A crowd claps.", "sings": False}]
+        project = studio(song={"file": "song.wav", "sing": True}, parts=parts)
+        first, second = self.rows(project)
+        self.assertEqual((["song.wav", 0.0], None), (first["song"], second["song"]))
+        self.assertNotIn("sings", W.part_prompt(project, second))
+        self.assertTrue(studio(parts=parts).parts[0].sings)
+
+    def test_a_kept_take_only_fits_its_own_stretch_of_the_song(self):
+        song = {"file": "song.wav", "sing": True}
+        row = self.rows(studio(song=song))[1]
+        save(self.folder, row, song=row["song"])
+        parts = [{"id": "aaaa", "text": "It wakes up."}, {"id": "bbbb", "text": "It climbs down.", "pick": row["key"]}]
+        self.assertTrue(self.rows(studio(song=song, parts=parts))[1]["kept"])
+        self.assertFalse(self.rows(studio(song={**song, "start": 3}, parts=parts))[1]["kept"])
+        self.assertFalse(self.rows(studio(parts=parts))[1]["kept"])
+
+    def sung(self, text, mode="refs", people=2):
+        pictures = [{"file": f"{number}.png", "job": "person"} for number in range(people)]
+        project = studio(mode=mode, song={"file": "song.wav", "sing": True}, pictures=pictures, parts=[{"id": "aaaa", "text": text}])
+        return W.part_prompt(project, self.rows(project)[0])
+
+    def test_a_singer_sings_from_the_start(self):
+        prompt = self.sung('@1 sings softly, "Come on home". @2 listens.')
+        self.assertIn("<Subject 1> (S1) sings softly, <d>[English] Come on home.</d> <Subject 2> listens. The jaw and lips of <Subject 1> move", prompt)
+        self.assertIn("<Subject 2> stays silent with the lips closed.", prompt)
+        for words in ("At 00:", "<Subject 1> stays silent", "closes the lips", "zq"):
+            self.assertNotIn(words, prompt)
+
+    def test_who_sings(self):
+        for text, names in (("@1 looks at @2 and sings.", "1"), ("@1 and @2 sing together.", "12"), ('@2 sings "Hey" and @1 sings "Ho".', "12"),
+                            ("They sing: @1, @2.", "12"), ('"Come on home"', "1"), ("@2 walks past @1.", "1")):
+            prompt = self.sung(text)
+            self.assertEqual(names, "".join(n for n in "12" if f"lips of <Subject {n}> move" in prompt), text)
+
+    def test_a_sung_line_in_plain_words(self):
+        prompt = self.sung('She sings "Come on home" beside a sign that reads "OPEN"', "start", 1)
+        self.assertIn('She (S1) sings, <d>[English] Come on home.</d> beside a sign that reads "OPEN"', prompt)
+        self.assertIn("Only the song is heard", prompt)
+        self.assertIn("The singer is in the shot and sings the song. A street at night.", self.sung("A street at night.", "words"))
 
     def test_lengths_sit_on_the_grid(self):
         for seconds in (3, 3.5, 5, 8, 12, 15):

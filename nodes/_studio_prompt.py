@@ -5,14 +5,22 @@ from __future__ import annotations
 from dataclasses import replace
 import re
 
-from ._h3_prompt_helpers import write_prompt
-from ._h3_script_helpers import FRAME_WORDS, LOOKS, lower_first
-from ._studio_plan import EDIT, FPS, KEEP, REFS, START, SWAP, part_pictures, speaks, used_video
+from ._h3_cast_helpers import Cast, number_pictures
+from ._h3_prompt_helpers import clean_words, write_prompt
+from ._h3_script_helpers import FRAME_WORDS, LOOKS, QUIET as SILENT, SIGN_CUE, SPEECH_CUE, lower_first
+from ._studio_plan import EDIT, FPS, KEEP, REFS, START, SWAP, part_pictures, sings_in, speaks, sung_song, used_video
 
 CUT_TO = re.compile(r"^\s*(?:hard\s+)?cut\s+to\b\s*:?\s*", re.I)
 A_PLACE = re.compile(r"^(?:the|an?)\s[^,.!?]{1,40},", re.I)  # "The street, a bus passes"
 NO_MUSIC = "N/A"
 QUIET = "The natural sound of the place continues throughout."
+SINGING = r"(?:sing|rap|chant|hum)s?"
+SINGS = re.compile(r"\b(?:sing|rap|chant|hum)(?:s|ing|ping|ming)?\b", re.I)
+VERB = re.compile(rf"(?<!to )\b(?={SINGING}\b)", re.I)
+STAND_IN = "zqlyric"
+QUOTED = re.compile(r'[ \t]*,?[ \t]*["\u201c]([^"\u201c\u201d]+)["\u201d][.,;!?]?')
+ONLY_THE_SONG = "Only the song is heard, its singing voice and its music."
+LIPS = "The jaw and lips of {who} move clearly with every word of the song."
 
 
 def one_line(text):
@@ -31,9 +39,91 @@ def new_shot(text):
     return f"the camera cuts to a new view. {text[:1].upper()}{sentence(text)[1:]}"
 
 
+def take_lyrics(text, put):
+    """The text with put(number, words) where each sung line stood, and how many there were. Words on a sign stay."""
+    count = 0
+
+    def swap(match):
+        nonlocal count
+        before = match.string[: match.start()] + " "
+        if SIGN_CUE.search(before) and not SPEECH_CUE.search(before):
+            return match.group(0)
+        count += 1
+        return put(count - 1, f"<d>[English] {clean_words(match.group(1))}</d>")
+
+    return QUOTED.sub(swap, text), count
+
+
+def sung_words(text):
+    """A part's line in H3's plain form, for a part where somebody sings the song."""
+    if not SINGS.search(QUOTED.sub("", text)):  # The line does not say so itself. Quoted words alone are its lyrics.
+        text = f"The singer sings the song{text}" if QUOTED.match(text) else f"The singer is in the shot and sings the song. {text}"
+    text, lines = take_lyrics(text, lambda _, words: f", {words}")
+    if lines:  # H3 wants to know whose the sung words are.
+        text = VERB.sub("(S1) ", text, count=1)
+    return f"{text if text.endswith('</d>') else sentence(text)} {LIPS.format(who='the singer')}"
+
+
+def who_sings(text, people):
+    """The people a line says sing: the ones right before the word, or the first one named in front of it."""
+    found = set()
+    for clause in re.split(r"[.!?;\n]", QUOTED.sub("", text)):
+        after = 0
+        for verb in SINGS.finditer(clause):
+            before = clause[after : verb.start()]
+            beside = re.search(r"(?:@\d(?:\s*,\s*(?:and\s+)?|\s+and\s+))*@\d(?:\s+\w+ly)?\s*$", before)
+            found.update(int(number) for number in (re.findall(r"@(\d)", beside.group(0)) if beside else re.findall(r"@(\d)", before)[:1]))
+            after = verb.end()
+    return [number for number in people if number in found]
+
+
+def sung_script(text, people):
+    """(script, lyrics, singers) of a References part where somebody sings. A stand-in word holds the place of each sung
+    line, because H3's own form would read it as speech, with the lips closed before and after it."""
+    lyrics = []
+
+    def keep(number, words):
+        lyrics.append(words)
+        return f" {STAND_IN}{chr(97 + number)}"
+
+    if SINGS.search(QUOTED.sub("", text)):
+        singers = who_sings(text, people) or people  # "They sing" is everyone.
+    else:  # The line does not say so itself. Quoted words alone are its lyrics.
+        singers = people[:1]
+        who = f"@{singers[0]}" if singers else "The singer"
+        text = f"{who} sings the song{text}" if QUOTED.match(text) else f"{who} sings the song. {text}"
+    return take_lyrics(text, keep)[0], lyrics, singers
+
+
+def put_song(prompt, text, lyrics, singers, silent):
+    """The prompt with its sung lines in place, and whose lips move. singers and silent are H3's names for the people."""
+    head, mark, body = prompt.partition("detailed_description:")
+    head = re.sub(rf"\s*{STAND_IN}[a-z]", "", head, flags=re.I)
+    if singers:
+        head = head.replace("\n\nretention_analysis:", f" {' and '.join(singers)} {'sing' if singers[1:] else 'sings'} the song.\n\nretention_analysis:", 1)
+    body, tail, rest = body.partition("\n\noverall_soundscape:")
+    if not re.search(r"\d\s*(?:s|sec|seconds)\b|\d:\d\d", text):  # The song starts at once, so nothing waits its turn.
+        body = re.sub(r"(?<!\] )At \d\d:\d\d\.\d+, (.)", lambda match: match.group(1).upper(), body)
+    if lyrics:  # H3 wants to know whose the sung words are.
+        voices = []
+
+        def number(match):
+            if match.group(0) not in voices:
+                voices.append(match.group(0))
+            return f"{match.group(0)} (S{voices.index(match.group(0)) + 1})"
+
+        together = rf"(?:<Subject \d>(?:, and |, | and ))*<Subject \d>(?=(?: \w+ly)? {SINGING}\b)"
+        body = re.sub(together, lambda match: re.sub(r"<Subject \d>", number, match.group(0)), body, flags=re.I)
+    body = re.sub(rf"[\s,]*{STAND_IN}([a-z])[.,;]?", lambda match: f", {lyrics[ord(match.group(1).lower()) - 97]}", body, flags=re.I)
+    lines = [LIPS.format(who=who) for who in singers or ["the singer"]] + [SILENT.format(speaker=who) for who in silent]
+    return head + mark + " ".join([body, *lines]) + tail + rest
+
+
 def words_prompt(studio, row, pictures=0, ends=False):
     """H3's plain form: what happens, the sound and the music, and where a picture sits in it."""
     text = CUT_TO.sub("", one_line(row["part"].text))
+    if sings_in(studio, row["part"]):
+        text = sung_words(text)
     look = LOOKS[studio.look][0] if studio.look in LOOKS else ""
     story = " ".join(words for words in (look, sentence(studio.story)) if words)
     shots = 1
@@ -68,29 +158,36 @@ def words_prompt(studio, row, pictures=0, ends=False):
 def reference_prompt(studio, row, voice=False):
     """The form for pictures with jobs: @1 in a line is the first picture."""
     text = CUT_TO.sub("", row["part"].text.strip())
+    pictures, video = part_pictures(studio, row["index"]), used_video(studio)
+    people = [number for number, picture in pictures.items() if picture["job"] in ("person", "character sheet")]
+    lyrics, singers = [], None
+    if sings_in(studio, row["part"]) and (not video or video["job"] not in (SWAP, EDIT)):  # Those two keep the clip's own lips.
+        text, lyrics, singers = sung_script(text, people)
     lines = [line for line in text.splitlines() if line.strip()] or [""]
     lines[0] = " ".join(part for part in (sentence(studio.story), lines[0].strip()) if part)
     script = "\n".join(line for line in lines if line.strip())
     for label, words in (("sound", row["part"].sound or studio.sound), ("music", studio.music)):
         if words:
             script += f"\n{label}: {one_line(words)}"
-    video = used_video(studio)
     job = video["job"] if video and video["job"] != KEEP else ""
-    pictures = part_pictures(studio, row["index"])
     if not pictures and not job:
         return words_prompt(studio, {**row, "follows": False})  # A shot of none of them reads as plain words.
-    people = [number for number, picture in pictures.items() if picture["job"] in ("person", "character sheet")]
     if people and "@" in script and f"@{people[0]}" not in script:
         script = script.replace("\n", f" @{people[0]} is in the shot.\n", 1) if "\n" in script else f"{sentence(script)} @{people[0]} is in the shot."
-    return write_prompt(
+    jobs = {number: picture["job"] for number, picture in pictures.items()}
+    prompt = write_prompt(
         script,
         seconds=row["frames"] / FPS,
         look=studio.look if studio.look in LOOKS else "",
         voice=voice,
-        jobs={number: picture["job"] for number, picture in pictures.items()},
+        jobs=jobs,
         video=job,
         clip_sound=bool(video and video["keep_sound"] and job in (SWAP, EDIT)),
     )
+    if singers is None:
+        return prompt
+    names = Cast(number_pictures(jobs, job), job).subjects
+    return put_song(prompt, text, lyrics, [names[number] for number in singers], [names[number] for number in people if number not in singers])
 
 
 def part_prompt(studio, row):
@@ -99,6 +196,10 @@ def part_prompt(studio, row):
 
 
 def written_prompt(studio, row):
+    if sung_song(studio):  # The song is all the finished video plays.
+        sound = ONLY_THE_SONG if sings_in(studio, row["part"]) else ""
+        studio = replace(studio, sound=sound, music="")
+        row = {**row, "part": replace(row["part"], sound="")}
     if studio.mode == REFS:
         voice = studio.voice is not None and speaks(studio, replace(row["part"], raw=""))
         return reference_prompt(studio, row, voice)

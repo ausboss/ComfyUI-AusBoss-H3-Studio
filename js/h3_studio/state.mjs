@@ -24,6 +24,10 @@ export const SPEEDS = [
   { value: "turbo 8", label: "Turbo, 8 steps" },
   { value: "pika 6", label: "Pika, 6 steps" },
 ];
+export const SONG_JOBS = [
+  { value: false, label: "Play under it", hint: "The song plays quietly under the video's own sound." },
+  { value: true, label: "They sing it", hint: "H3 hears the song and the mouths follow it. The finished video plays your song and nothing else." },
+];
 export const MOST_PICTURES = 9;
 export const MOST_PARTS = 24;
 export const SHORTEST = 3;
@@ -35,7 +39,7 @@ export function newId(random = Math.random) {
   return id;
 }
 
-export const newPart = (words = {}) => ({ id: newId(), text: "", sound: "", raw: "", seconds: 5, cut: false, seed: null, pick: "", ...words });
+export const newPart = (words = {}) => ({ id: newId(), text: "", sound: "", raw: "", seconds: 5, cut: false, sings: true, seed: null, pick: "", ...words });
 
 export function newProject() {
   return {
@@ -54,6 +58,11 @@ const media = (value, jobs, otherwise) => (value && typeof value === "object" &&
   ? { file: String(value.file), job: known(value.job, jobs, otherwise), start: number(value.start, 0, 86400, 0), end: number(value.end, 0, 86400, 0), level: number(value.level, 0, 1, 0.5), keep_sound: Boolean(value.keep_sound) }
   : null);
 
+const song = (value) => {
+  const saved = media(value, [], "");
+  return saved && { ...saved, sing: Boolean(value.sing) };
+};
+
 // A saved project, with anything missing or odd at its default.
 export function readProject(text) {
   let saved = null;
@@ -63,7 +72,7 @@ export function readProject(text) {
   const seen = new Set();
   const ownId = (id) => { const good = /^[a-z0-9]{4,24}$/.test(id) && !seen.has(id) ? id : newId(); seen.add(good); return good; };
   const parts = (Array.isArray(saved.parts) ? saved.parts : []).filter((part) => part && typeof part === "object").slice(0, MOST_PARTS).map((part) => newPart({
-    id: ownId(String(part.id ?? "")), text: String(part.text ?? ""), sound: String(part.sound ?? ""), raw: String(part.raw ?? ""), seconds: number(part.seconds, SHORTEST, LONGEST, 5), cut: Boolean(part.cut),
+    id: ownId(String(part.id ?? "")), text: String(part.text ?? ""), sound: String(part.sound ?? ""), raw: String(part.raw ?? ""), seconds: number(part.seconds, SHORTEST, LONGEST, 5), cut: Boolean(part.cut), sings: part.sings !== false,
     seed: part.seed ?? null, pick: String(part.pick ?? ""),
   }));
   return {
@@ -74,7 +83,7 @@ export function readProject(text) {
     look: known(saved.look, LOOKS, ""), speed: known(saved.speed, SPEEDS, "auto"), tiled: Boolean(saved.tiled),
     seed: Math.floor(number(saved.seed, 0, Number.MAX_SAFE_INTEGER, 1)),
     pictures: (Array.isArray(saved.pictures) ? saved.pictures : []).map((picture) => media(picture, PICTURE_JOBS, "person")).filter(Boolean).slice(0, MOST_PICTURES),
-    video: media(saved.video, VIDEO_JOBS, VIDEO_JOBS[0]), voice: media(saved.voice, [], ""), song: media(saved.song, [], ""),
+    video: media(saved.video, VIDEO_JOBS, VIDEO_JOBS[0]), voice: media(saved.voice, [], ""), song: song(saved.song),
     parts: Array.isArray(saved.parts) ? parts : fresh.parts,
     result: saved.result?.filename ? saved.result : null,
   };
@@ -148,6 +157,36 @@ export function movePart(project, id, step) {
   if (from < 0 || to < 0 || to >= project.parts.length) return false;
   project.parts.splice(to, 0, ...project.parts.splice(from, 1));
   return true;
+}
+
+// How long a part really runs: H3 makes 5 frames plus steps of 17, and what a part starts on counts too.
+export function partSeconds(project, index, seconds = project.parts[index].seconds) {
+  const part = project.parts[index];
+  const follows = index > 0 && !(part.cut && project.mode === "refs");
+  const keeps = index === 0 && project.video?.job === "keep going";
+  const carry = follows && part.cut && (part.text.trim() || part.raw.trim()) ? 5 : follows || keeps ? 39 : 0;
+  let frames = Math.max(1, Math.round((seconds * 24 + carry - 5) / 17)) * 17 + 5;
+  while (frames - carry < 39) frames += 17;
+  return (Math.min(frames, 362) - carry) / 24;
+}
+
+// Adds empty parts, or takes empty ones off the end, until the video runs as long as the song. Parts with words or a
+// take stay as they are. Gives back how many seconds the video is over (+) or short (-) of it.
+export function fitSong(project, seconds, hasTake = () => false) {
+  const { parts } = project;
+  const runs = () => parts.reduce((sum, part, index) => sum + partSeconds(project, index), 0);
+  const empty = (part) => !part.text.trim() && !part.raw.trim() && !hasTake(part.id);
+  while (parts.length > 1 && empty(parts.at(-1)) && runs() > seconds) parts.pop();
+  while (parts.length > 1 && empty(parts.at(-1)) && seconds - runs() > (MOST_PARTS - parts.length) * 13) parts.pop(); // A long song needs long parts.
+  const over = runs() - seconds;
+  if (over > -SHORTEST / 2) return over;
+  let more = Math.min(MOST_PARTS - parts.length, Math.max(1, Math.round(-over / 5)));
+  for (; more > 0; more -= 1) {
+    const left = seconds - runs();
+    if (left < SHORTEST / 2) break;
+    parts.push(newPart({ seconds: Math.round(Math.min(13, Math.max(SHORTEST, left / more)) * 10) / 10 }));
+  }
+  return runs() - seconds;
 }
 
 // A typed seed: a whole number, null for an empty box (the part counts on from the video's own seed), or undefined.

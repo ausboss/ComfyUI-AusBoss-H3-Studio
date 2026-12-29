@@ -44,8 +44,24 @@ Do you already have a list like `0-5s she wakes up`, `5-10s she runs`? Paste it 
   lines: *@1 hands @3 to @2*. A part only shows H3 the pictures it names. This way can also copy the moves of a video, swap
   the person in it, or copy a voice.
 
-**Keep going from a video** starts the first part on the end of a clip you have. **Song under it** plays a song under the
-finished video.
+**Keep going from a video** starts the first part on the end of a clip you have. **Song** plays your song under the
+finished video, or has the people in it sing it.
+
+## Make them sing your song
+
+1. Add your **Song** and pick **They sing it**.
+2. Set **Song from** to the second where you want it to start.
+3. Press **As long as the song** to add enough parts for the whole song, or leave it out for a short clip.
+4. Say who sings in each part. If you know the words, put them in quotes: *@1 sings "Come on home"*.
+5. Make the parts one by one, like any other video.
+
+The mouths follow the voice in the song. **The finished video plays your song and nothing else**, so the Sound and Music
+fields are not used, and a line somebody only says is not heard.
+
+Turn **Sings** off on a part where nobody sings, like a shot of the crowd. The song still plays there.
+
+A close-up shows the singing best. If you make a part longer, the parts after it are made again, because they now play over
+other seconds of the song.
 
 ## New shot, or carry on
 
@@ -56,8 +72,8 @@ finished video.
 
 - **Sound** under *The whole video* is heard in every part, so the background stays the same from one part to the next.
 - A part has its own **Sound** line for when the place changes. Leave it empty and it uses the one for the whole video.
-- **Music** is for the whole video. H3 makes up new music for each part, so for one tune from start to end use **Song under
-  it**.
+- **Music** is for the whole video. H3 makes up new music for each part, so for one tune from start to end add a
+  **Song** and leave it on **Play under it**.
 
 ## Fix one part
 
@@ -98,6 +114,9 @@ part. You read them first and pick **Use these**.
   part that flickers.
 - **Thin lines or scratches over the picture.** Press **Redo** on that part.
 - **It cuts where you did not ask.** The line goes somewhere the camera cannot see yet. Turn **New shot** on for it.
+- **The mouth does not follow the song.** Put the words that are sung there in quotes, ask for a close-up, or press
+  **Redo**.
+- **Somebody mouths the song who should not.** Say who sings, like *@1 sings*, or turn **Sings** off on that part.
 - **It runs out of memory at the end of a part.** Turn **Low memory** on under **More**.
 
 ## Technical details
@@ -110,6 +129,11 @@ part. You read them first and pick **Use these**.
 - The finished video shows the last second of a part made again together with the part after it, so the two run into each
   other. **Play all** plays the takes as they are, so a join can look rougher there than in the finished video.
 - New shots, and parts that carry on from a take made before this was added, start on the clip's own frames instead.
+- With **They sing it**, H3 hears the stretch of the song that plays in each part, the 1.6 seconds it starts on included.
+  The finished video plays the song file itself, not H3's copy of it, and fades out over the last second.
+- **As long as the song** adds parts of about 5 seconds, or longer ones when the song would need more than 24. A video holds
+  about 5 minutes.
+- It was tried on slow songs with one voice, in close-ups. Fast songs, rap and several voices at once are not tested.
 - H3 makes lengths in steps of 17 frames at 24 a second, so 5 seconds can come out as 5.2. A part runs up to 15 seconds,
   or 13.4 when it carries on.
 - Draft is 832 × 480 and Full is 1344 × 768 for a wide video.

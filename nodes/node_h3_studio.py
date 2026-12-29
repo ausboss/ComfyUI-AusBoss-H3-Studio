@@ -18,11 +18,11 @@ import time
 from ._route_errors import safe_route_error
 from ._studio_media import (
     clip_seconds, end_of_take, join_takes, media_mark, media_path, picture_size, read_clip, read_end, read_picture, read_sound,
-    video_size, write_end, write_lead, write_take,
+    song_for, sound_seconds, video_size, write_end, write_lead, write_take,
 )
 from ._studio_plan import (
     CARRY, FPS, LONGEST, READS_ALONG, REFS, START, digest, minutes_left, plan, problem_in, read_studio,
-    part_pictures, speaks, steps_in, sung_song, take_paths, used_pictures, used_video, used_voice, wanted,
+    part_pictures, sings_in, speaks, steps_in, sung_song, take_paths, used_pictures, used_video, used_voice, wanted,
 )
 from ._studio_prompt import ask_for_parts, part_prompt, read_parts, written_prompt
 
@@ -69,6 +69,21 @@ def own_shape(studio):
 
 def planned(studio):
     return plan(studio, project_folder(studio), media_mark, own_shape(studio))
+
+
+def song_length(studio):
+    """The seconds of the song from where it starts, or 0 when that is not known."""
+    try:
+        return max(0.0, sound_seconds(studio.song["file"]) - studio.song["start"]) if studio.song else 0.0
+    except (ValueError, OSError):
+        return 0.0
+
+
+def song_problem(studio, rows):
+    """Says which part comes after the end of the song they sing, before anything is made."""
+    length = song_length(studio) if sung_song(studio) else 0.0
+    late = next((row for row in rows if length and row["song"] and row["at"] / FPS >= length - 0.5), None)
+    return f"Your song ends before part {late['index'] + 1}. Take that part out, or turn Sings off on it." if late else ""
 
 
 def needed_inputs(studio, rows):
@@ -223,19 +238,17 @@ class Run:
         images, sound = self.start_of(row) if end is None else (None, None)
         # The clip's own sound for the whole part, so the mouths follow it.
         along = read_sound(media_path(video["file"]), clip_from, row["frames"] / FPS) if reads and video["keep_sound"] else None
-        song = sung_song(studio)
-        if song is not None:
+        if sings_in(studio, row["part"]):
             # H3 hears the part of the song that plays here, the carried seconds included.
-            along = read_sound(media_path(song["file"]), max(0.0, song["start"] + (row["at"] - row["carry"]) / FPS), row["frames"] / FPS)
-            if along is None:
-                raise ValueError(f"Your song ends before part {row['index'] + 1}. Use fewer or shorter parts, or a longer song.")
-        sound = along or sound
+            along = song_for(studio.song, (row["at"] - row["carry"]) / FPS, row["frames"] / FPS)
+        quiet = sung_song(studio) is not None and along is None  # Nobody sings here, so the singing before it is not carried on.
+        sound = along or (None if quiet else sound)
         if end is not None:
             import node_helpers
 
             guides = list(positive[0][1].get("minimax_keyframes", []))
             guide = {"resolved_frame_index": 0, "latent": end["video"]}
-            if along is None:
+            if along is None and not quiet:
                 guide["audio_latent"] = end["audio"]
             positive = node_helpers.conditioning_set_values(positive, {"minimax_keyframes": [*guides, guide]})
         if images is not None or sound is not None:
@@ -279,6 +292,8 @@ class Run:
         images = images.reshape(-1, *images.shape[-3:])
         lead, images = images[: row["carry"]], images[row["carry"] :]
         audio = {"waveform": audio["waveform"][..., round(row["carry"] / FPS * audio["sample_rate"]) :], "sample_rate": audio["sample_rate"]}
+        if row["song"]:  # Its take plays the song itself, not H3's copy of it.
+            audio = song_for(self.studio.song, row["at"] / FPS, images.shape[0] / FPS) or audio
         paths = take_paths(self.folder, row["id"], row["key"])
         self.folder.mkdir(parents=True, exist_ok=True)
         write_take(paths, images, audio)
@@ -289,7 +304,7 @@ class Run:
         notes = {
             "itself": row["itself"], "before": row["before"], "width": row["width"], "height": row["height"],
             "frames": int(images.shape[0]), "all_frames": row["frames"], "seed": row["seed"], "text": row["part"].text,
-            "prompt": prompt, "took": round(time.time() - began, 1), "made": round(time.time(), 1),
+            "prompt": prompt, "song": row["song"], "took": round(time.time() - began, 1), "made": round(time.time(), 1),
         }
         paths["notes"].write_text(json.dumps(notes, ensure_ascii=False, indent=1), encoding="utf-8")
         let_go()
@@ -309,7 +324,7 @@ def join_record(studio, rows, prefix):
     video, song = used_video(studio), studio.song
     mark = digest([
         [row["key"] for row in rows], [media_mark(song["file"]), song["start"], song["level"]] if song else None,
-        bool(video and video["keep_sound"]), "" if len(rows) < len(studio.parts) and not studio.save else prefix,
+        bool(video and video["keep_sound"]), *(["sung"] if sung_song(studio) else []), "" if len(rows) < len(studio.parts) and not studio.save else prefix,
     ])
     return project_folder(studio) / f"joined_{mark}.json"
 
@@ -347,11 +362,11 @@ def joined(run, rows, prefix, notes):
     sound = None
     if video is not None and video["keep_sound"] and video["job"] in READS_ALONG:
         sound = read_sound(media_path(video["file"]), video["start"], frames / FPS)
-    under = None
+    under, fade = None, False
     if song is not None:
         music = read_sound(media_path(song["file"]), song["start"], frames / FPS)
         if song["sing"]:
-            sound = music or sound  # The song itself, not H3's copy of it.
+            sound, fade = music or sound, True
         else:
             under = (music, song["level"]) if music is not None else None
     run.say(state="joining", count=len(rows))
@@ -359,7 +374,7 @@ def joined(run, rows, prefix, notes):
     for take, row in zip(takes, rows):
         if row["jumps"]:  # A kept take that was made for another part before it.
             take.pop("lead")
-    join_takes(path, takes, width, height, sound, under, notes)
+    join_takes(path, takes, width, height, sound, under, notes, fade)
     record.write_text(json.dumps({"file": os.path.relpath(path, output)}), encoding="utf-8")
     return path
 
@@ -435,6 +450,9 @@ class AusBossH3Studio:
         for name in needed_inputs(project, rows):
             if models.get(name) is None:
                 raise ValueError(NEEDS[name])
+        problem = song_problem(project, wanted(rows, project.until))
+        if problem:
+            raise ValueError(problem)
         work = Run(project, rows, models, str(unique_id))
         rows = work.go()
         notes = {}
@@ -517,7 +535,7 @@ def plan_report(text, prefix="h3_studio"):
         )
     try:
         prompts, written = [prompt_of(studio, row) for row in rows], [written_prompt(studio, row) for row in rows]
-        problem = problem_in(studio)
+        problem = problem_in(studio) or song_problem(studio, rows)
     except ValueError as error:
         prompts, written, problem = [], [], problem_in(studio) or str(error)
     left = minutes_left(rows)
@@ -526,6 +544,7 @@ def plan_report(text, prefix="h3_studio"):
         "parts": parts, "folder": f"{FOLDER}/{studio.project or 'unsaved'}", "prompts": prompts, "written": written, "problem": problem,
         "width": rows[0]["width"] if rows else 0, "height": rows[0]["height"] if rows else 0,
         "seconds": round(sum(row["length"] for row in rows) / FPS, 3), "minutes": None if left is None else round(left, 1),
+        "song_seconds": round(song_length(studio), 3),
         "longest": {"fresh": LONGEST / FPS, "follows": (LONGEST - CARRY) / FPS},
     }
 

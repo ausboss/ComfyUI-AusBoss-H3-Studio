@@ -115,6 +115,26 @@ def clip_seconds(name):
         return float(clip.duration or 0) / av.time_base
 
 
+def sound_seconds(name):
+    """How long a sound runs. 0 when the file does not say."""
+    import av
+
+    with av.open(media_path(name)) as source:
+        return float(source.duration or 0) / av.time_base
+
+
+def song_for(song, seconds, length):
+    """The stretch of a song that plays from a second of the video on. Before the video starts it is silent."""
+    early = max(0.0, -seconds)
+    sound = read_sound(media_path(song["file"]), song["start"] + max(0.0, seconds), length - early) if length > early else None
+    if sound is not None and early:
+        import torch
+
+        quiet = torch.zeros(1, 2, round(early * sound["sample_rate"]))
+        sound = {**sound, "waveform": torch.cat([quiet, sound["waveform"]], -1)}
+    return sound
+
+
 def read_sound(path, start=0.0, seconds=None, rate=48000):
     """An AUDIO in stereo, or None for a file with no sound."""
     import av
@@ -287,8 +307,9 @@ def with_lead(frames, lead):
     yield from lead if len(held) == len(lead) else held
 
 
-def join_takes(path, takes, width, height, sound=None, song=None, notes=None, step=lambda done: None):
+def join_takes(path, takes, width, height, sound=None, song=None, notes=None, fade=False, step=lambda done: None):
     """One video of the takes, in order. sound replaces what H3 made, and song goes under it: (AUDIO, level).
+    fade lets the last second of sound die away, for a song that is longer than the video.
 
     A take with a "lead" shows how the one before it ends, so nothing jumps where they meet."""
     rate, waves = 48000, []
@@ -309,6 +330,9 @@ def join_takes(path, takes, width, height, sound=None, song=None, notes=None, st
     whole = np.concatenate(waves, axis=1)
     if sound is not None:
         whole = fit_sound(sound, whole.shape[1], rate)
+        if fade:
+            ends = min(rate, whole.shape[1])
+            whole[:, -ends:] *= np.linspace(1, 0, ends, dtype=np.float32)
     if song is not None:
         under = fit_sound(song[0], whole.shape[1], rate) * song[1]
         ends = min(rate, under.shape[1])
