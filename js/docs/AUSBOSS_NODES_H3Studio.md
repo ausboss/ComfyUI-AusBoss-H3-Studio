@@ -52,12 +52,18 @@ finished video, or has the people in it sing it.
 1. Add your **Song** and pick **They sing it**.
 2. Set **Song from** to the second where you want it to start.
 3. Press **As long as the song** to add enough parts for the whole song, or leave it out for a short clip.
-4. Say who sings in each part, and put the words of that part in quotes: *@1 sings "Come on home"*. It works without the
-   words too. Add them if the mouth looks off.
-5. Make the parts one by one, like any other video.
+4. Paste the words of the song in **Lyrics**, a line each, and press **Tap along**. The song plays, and you press **Space**
+   at the start of every line. It works without the words too, but the mouth fits better with them.
+5. Say who sings in each part and what they do: *@1 sings softly into a microphone*.
+6. Make the parts one by one, like any other video.
 
-The mouths follow the voice in the song. **The finished video plays your song and nothing else**, so the Sound and Music
-fields are not used, and a line somebody only says is not heard.
+Each part gets the lines that are sung in it, shown with a ♪ under its words. Lyrics that already have times, like
+*[0:12.5] Come on home*, work right away. For a short clip you can also put the words in the part itself, in quotes:
+*@1 sings "Come on home"*. Then that part uses only those. Pick another **language** next to Lyrics if they do not sing in
+English.
+
+The mouths follow the voice in the song. **The finished video plays your song and nothing else**, so there is no Sound
+or Music to fill in, and a line somebody only says is not heard.
 
 Turn **Sings** off on a part where nobody sings, like a shot of the crowd. The song still plays there.
 
@@ -115,7 +121,7 @@ part. You read them first and pick **Use these**.
   part that flickers.
 - **Thin lines or scratches over the picture.** Press **Redo** on that part.
 - **It cuts where you did not ask.** The line goes somewhere the camera cannot see yet. Turn **New shot** on for it.
-- **The mouth does not follow the song.** Put the words that are sung there in quotes, ask for a close-up, or press
+- **The mouth does not follow the song.** Put the words of the song in **Lyrics** with their times, ask for a close-up, or press
   **Redo**.
 - **Somebody mouths the song who should not.** Say who sings, like *@1 sings*, or turn **Sings** off on that part.
 - **It runs out of memory at the end of a part.** Turn **Low memory** on under **More**. The parts you have stay as they are.
@@ -132,6 +138,8 @@ part. You read them first and pick **Use these**.
 - New shots, and parts that carry on from a take made before this was added, start on the clip's own frames instead.
 - With **They sing it**, H3 hears the stretch of the song that plays in each part, the 1.6 seconds it starts on included.
   The finished video plays the song file itself, not H3's copy of it, and fades out over the last second.
+- A line of the lyrics goes to the part it is sung in the longest. A time with no words after it, like *[0:20]*, ends the line
+  before it. Another word in a line makes only the part that sings it again.
 - **As long as the song** adds parts of about 5 seconds, or longer ones when the song would need more than 24. A video holds
   about 5 minutes.
 - It was tried on slow songs with one voice, in close-ups. Fast songs, rap and several voices at once are not tested.

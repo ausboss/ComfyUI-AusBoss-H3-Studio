@@ -16,7 +16,8 @@ import os
 from pathlib import Path
 import re
 
-from ._h3_script_helpers import SIGN_CUE, read_script
+from ._h3_script_helpers import SIGN_CUE, SPEECH_CUE, read_script
+from ._studio_lyrics import lines_between
 
 FPS = 24
 CARRY = 39  # The frames a part starts on: the end of the one before.
@@ -44,6 +45,7 @@ MOVES, SWAP, EDIT, KEEP = "copy its moves", "swap the person", "change something
 VIDEO_JOBS = (MOVES, SWAP, EDIT, KEEP)
 READS_ALONG = (MOVES, SWAP, EDIT)  # Each part watches its own stretch of the video.
 SPEEDS = ("auto", "turbo 8", "pika 6")
+LANGUAGES = ("English", "Chinese", "Japanese", "Korean", "Spanish", "French", "German", "Italian", "Portuguese", "Russian")
 
 ID = re.compile(r"[a-z0-9]{4,24}")
 PRONOUN = re.compile(r"\b(?:he|she|they|him|her|them|his|their)\b", re.I)
@@ -73,6 +75,8 @@ class Studio:
     sound: str = ""
     music: str = ""
     look: str = ""
+    lyrics: str = ""  # The song's words, a line each, with the second it starts: "[0:12.5] Come on home".
+    language: str = LANGUAGES[0]
     seed: int = 1
     speed: str = "auto"
     tiled: bool = False
@@ -167,6 +171,8 @@ def read_studio(text):
         sound=_text(data.get("sound"), 1000).strip(),
         music=_text(data.get("music"), 1000).strip(),
         look=_text(data.get("look"), 60).strip(),
+        lyrics=_text(data.get("lyrics"), MOST_PROMPT).strip(),
+        language=_one_of(data.get("language"), LANGUAGES, LANGUAGES[0]),
         seed=_seed(data.get("seed")) or 0,
         speed=_one_of(data.get("speed"), SPEEDS, "auto"),
         tiled=bool(data.get("tiled")),
@@ -273,6 +279,14 @@ def has_line(text):
     return any(moment.speech for moment in read_script(text).moments)
 
 
+QUOTES = re.compile(r'["\u201c]([^"\u201c\u201d]+)["\u201d]')
+
+
+def own_lyrics(text):
+    """Whether a part's own words already say what is sung in it."""
+    return any(SPEECH_CUE.search(text[: quote.start()] + " ") or not SIGN_CUE.search(text[: quote.start()] + " ") for quote in QUOTES.finditer(text))
+
+
 def prompt_has_line(prompt):
     """The same for a whole prompt. H3's own form marks what is said with <d>."""
     quotes = re.finditer(r'["\u201c][^"\u201d]+["\u201d]', prompt)
@@ -356,10 +370,20 @@ def plan(studio, folder, mark=lambda name: name, own=None):
             recipe["video"] = [mark(video["file"]), video["job"], video["start"], at, video["keep_sound"]]
         if voice is not None and speaks(studio, part):
             recipe["voice"] = [mark(voice["file"]), voice["start"]]
+        words = []
         if sings_in(studio, part):
+            lips = studio.mode == REFS and video is not None and video["job"] in (SWAP, EDIT)  # Those keep the clip's own.
+            if studio.lyrics and not lips and not own_lyrics(part.text):
+                begins = studio.song["start"] + at / FPS
+                around = [0, begins, begins + (frames - carry) / FPS, 1e9]
+                words = lines_between(studio.lyrics, around)[1]
+            if words and not part.raw:
+                recipe["lyrics"] = words
             recipe["song"] = [mark(studio.song["file"]), round(studio.song["start"] + at / FPS, 3)]
         takes = takes_of(folder, part.id)
         fits = {take["key"]: take for take in takes if take.get("width") == width and take.get("height") == height}
+        if studio.language != LANGUAGES[0] and not part.raw and (words or ((studio.mode == REFS or sings_in(studio, part)) and QUOTES.search(f"{studio.story} {part.text}"))):
+            recipe["language"] = studio.language
         # Low memory changes how a take is made, not what is in it. So one made the other way still counts.
         for tiled in (studio.tiled, not studio.tiled, studio.tiled):
             itself = digest({**recipe, "tiled": tiled})
@@ -376,7 +400,7 @@ def plan(studio, folder, mark=lambda name: name, own=None):
         rows.append(
             {
                 "part": part, "index": index, "id": part.id, "follows": follows, "keeps": keeps, "last": last,
-                "carry": carry, "frames": frames, "seed": seed, "song": recipe.get("song"), "itself": itself, "key": kept or key, "kept": bool(kept),
+                "carry": carry, "frames": frames, "seed": seed, "song": recipe.get("song"), "lyrics": words, "itself": itself, "key": kept or key, "kept": bool(kept),
                 "ready": take is not None, "why": why, "at": at, "length": length, "takes": takes,
                 "width": width, "height": height,
                 "jumps": bool(kept and follows and take.get("before") and take["before"] != before),

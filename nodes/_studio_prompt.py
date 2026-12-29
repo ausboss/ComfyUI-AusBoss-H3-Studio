@@ -39,7 +39,19 @@ def new_shot(text):
     return f"the camera cuts to a new view. {text[:1].upper()}{sentence(text)[1:]}"
 
 
-def take_lyrics(text, put):
+def with_lines(text, lines):
+    """A part's words with the lines of the song that are sung in it, right where its words say somebody sings."""
+    if not lines:
+        return text
+    words = " ".join(line if line[-1] in ".,!?;:" else line + "," for line in (line.replace('"', "") for line in lines) if line).rstrip(",;:")
+    verb = SINGS.search(text)
+    if not verb:
+        return f'"{words}" {text}'.strip()  # On their own in front, they are what the singer of the part sings.
+    ends = re.search(r"[.!?;\n]|$", text[verb.end() :]).start() + verb.end()
+    return f'{text[:ends]}, "{words}"{text[ends:]}'
+
+
+def take_lyrics(text, put, language="English"):
     """The text with put(number, words) where each sung line stood, and how many there were. Words on a sign stay."""
     count = 0
 
@@ -49,16 +61,16 @@ def take_lyrics(text, put):
         if SIGN_CUE.search(before) and not SPEECH_CUE.search(before):
             return match.group(0)
         count += 1
-        return put(count - 1, f"<d>[English] {clean_words(match.group(1))}</d>")
+        return put(count - 1, f"<d>[{language}] {clean_words(match.group(1))}</d>")
 
     return QUOTED.sub(swap, text), count
 
 
-def sung_words(text):
+def sung_words(text, language="English"):
     """A part's line in H3's plain form, for a part where somebody sings the song."""
     if not SINGS.search(QUOTED.sub("", text)):  # The line does not say so itself. Quoted words alone are its lyrics.
         text = f"The singer sings the song{text}" if QUOTED.match(text) else f"The singer is in the shot and sings the song. {text}"
-    text, lines = take_lyrics(text, lambda _, words: f", {words}")
+    text, lines = take_lyrics(text, lambda _, words: f", {words}", language)
     if lines:  # H3 wants to know whose the sung words are.
         text = VERB.sub("(S1) ", text, count=1)
     return f"{text if text.endswith('</d>') else sentence(text)} {LIPS.format(who='the singer')}"
@@ -77,7 +89,7 @@ def who_sings(text, people):
     return [number for number in people if number in found]
 
 
-def sung_script(text, people):
+def sung_script(text, people, language="English"):
     """(script, lyrics, singers) of a References part where somebody sings. A stand-in word holds the place of each sung
     line, because H3's own form would read it as speech, with the lips closed before and after it."""
     lyrics = []
@@ -92,7 +104,7 @@ def sung_script(text, people):
         singers = people[:1]
         who = f"@{singers[0]}" if singers else "The singer"
         text = f"{who} sings the song{text}" if QUOTED.match(text) else f"{who} sings the song. {text}"
-    return take_lyrics(text, keep)[0], lyrics, singers
+    return take_lyrics(text, keep, language)[0], lyrics, singers
 
 
 def at_once(body, text):
@@ -135,7 +147,7 @@ def words_prompt(studio, row, pictures=0, ends=False):
     """H3's plain form: what happens, the sound and the music, and where a picture sits in it."""
     text = CUT_TO.sub("", one_line(row["part"].text))
     if sings_in(studio, row["part"]):
-        text = sung_words(text)
+        text = sung_words(with_lines(text, row["lyrics"]), studio.language)
     look = LOOKS[studio.look][0] if studio.look in LOOKS else ""
     story = " ".join(words for words in (look, sentence(studio.story)) if words)
     shots = 1
@@ -174,7 +186,7 @@ def reference_prompt(studio, row, voice=False):
     people = [number for number, picture in pictures.items() if picture["job"] in ("person", "character sheet")]
     lyrics, singers = [], None
     if sings_in(studio, row["part"]) and (not video or video["job"] not in (SWAP, EDIT)):  # Those two keep the clip's own lips.
-        text, lyrics, singers = sung_script(text, people)
+        text, lyrics, singers = sung_script(with_lines(text, row["lyrics"]), people, studio.language)
     lines = [line for line in text.splitlines() if line.strip()] or [""]
     lines[0] = " ".join(part for part in (sentence(studio.story), lines[0].strip()) if part)
     script = "\n".join(line for line in lines if line.strip())
@@ -191,6 +203,7 @@ def reference_prompt(studio, row, voice=False):
         script,
         seconds=row["frames"] / FPS,
         look=studio.look if studio.look in LOOKS else "",
+        language=studio.language,
         voice=voice,
         jobs=jobs,
         video=job,

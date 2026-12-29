@@ -9,6 +9,7 @@ from loader import load
 
 P = load("_studio_plan")
 W = load("_studio_prompt")
+L = load("_studio_lyrics")
 
 
 def studio(**words):
@@ -218,6 +219,45 @@ class Plan(unittest.TestCase):
         self.assertEqual(P.shape_of(studio(shape="own"), (1000, 1000))[0] % 32, 0)
         self.assertEqual(P.shape_of(studio(shape="own"), (1000, 1000)), (1024, 1024))
         self.assertEqual(P.shape_of(studio(shape="own")), (1344, 768))
+
+
+class Lyrics(unittest.TestCase):
+    words = "[ar: Somebody]\n[0:01.0] Lamps are low\n[Chorus]\n[00:04.60][0:12] Come on, come on home!\n[0:07]\nNo time here"
+
+    def test_reading(self):
+        self.assertEqual(L.read_lines(self.words), [(1.0, "Lamps are low"), (4.6, "Come on, come on home!"), (7.0, ""), (12.0, "Come on, come on home!"), (None, "No time here")])
+        self.assertEqual(L.read_lines("[00:01.50]<00:01.50>One <00:02.10>two"), [(1.5, "One two")])
+
+    def test_a_line_goes_to_the_part_it_is_mostly_sung_in(self):
+        self.assertEqual(L.lines_between(self.words, [0, 5.2, 10, 15]), [["Lamps are low"], ["Come on, come on home!"], ["Come on, come on home!"]])
+        self.assertEqual(L.lines_between("[0:01] Hey\n[0:30] Ho", [0, 5, 10]), [["Hey"], []])  # A break after it is not singing.
+
+    def project(self, **words):
+        song = {"file": "song.wav", "sing": True, "start": 1}
+        parts = [{"id": "aaaa", "text": "@1 sings softly. She sways."}, {"id": "bbbb", "text": "A close-up."}, {"id": "cccc", "text": '@1 sings "Mine"'}]
+        return studio(**{"mode": "refs", "song": song, "lyrics": self.words, "pictures": [{"file": "a.png", "job": "person"}], "parts": parts, **words})
+
+    def test_each_part_sings_its_own_lines(self):
+        project = self.project()
+        rows = P.plan(project, "/nowhere")
+        self.assertEqual([row["lyrics"] for row in rows], [["Lamps are low", "Come on, come on home!"], [], []])
+        self.assertIn("(S1) sings softly, <d>[English] Lamps are low, Come on, come on home!</d> She sways.", W.part_prompt(project, rows[0]))
+        self.assertIn("(S1) sings, <d>[English] Mine.</d>", W.part_prompt(project, rows[2]))
+        later = self.project(song={"file": "song.wav", "sing": True, "start": 6.5})
+        rows = P.plan(later, "/nowhere")
+        self.assertEqual(rows[1]["lyrics"], ["Come on, come on home!"])
+        self.assertIn("<Subject 1> (S1) sings the song, <d>[English] Come on, come on home!</d> A close-up.", W.part_prompt(later, rows[1]))
+
+    def test_only_the_parts_that_sing_a_line_hang_on_it(self):
+        keys = lambda project: [row["itself"] for row in P.plan(project, "/nowhere")]
+        same = lambda one, two: [a == b for a, b in zip(keys(one), keys(two))]
+        self.assertEqual(same(self.project(), self.project(lyrics=self.words.replace("low", "high"))), [False, True, True])
+        self.assertEqual(same(self.project(), self.project(language="Spanish")), [False, True, False])
+        self.assertEqual(keys(studio(lyrics=self.words, language="Spanish")), keys(studio()))  # Nobody sings or speaks.
+
+    def test_language(self):
+        project = self.project(song=None, language="Spanish", parts=[{"id": "aaaa", "text": '@1 says "Hola."'}])
+        self.assertIn("<d>[Spanish] Hola.</d>", W.part_prompt(project, P.plan(project, "/nowhere")[0]))
 
 
 class Prompt(unittest.TestCase):

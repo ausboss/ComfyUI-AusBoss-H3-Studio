@@ -24,6 +24,7 @@ export const SPEEDS = [
   { value: "turbo 8", label: "Turbo, 8 steps" },
   { value: "pika 6", label: "Pika, 6 steps" },
 ];
+export const LANGUAGES = ["English", "Chinese", "Japanese", "Korean", "Spanish", "French", "German", "Italian", "Portuguese", "Russian"];
 export const SONG_JOBS = [
   { value: false, label: "Play under it", hint: "The song plays quietly under the video's own sound." },
   { value: true, label: "They sing it", hint: "H3 hears the song and the mouths follow it. The finished video plays your song and nothing else." },
@@ -43,7 +44,7 @@ export const newPart = (words = {}) => ({ id: newId(), text: "", sound: "", raw:
 
 export function newProject() {
   return {
-    v: 1, project: newId(), mode: "words", shape: "wide", size: "full", story: "", sound: "", music: "", look: "",
+    v: 1, project: newId(), mode: "words", shape: "wide", size: "full", story: "", sound: "", music: "", look: "", lyrics: "", language: "English",
     seed: 1, speed: "auto", tiled: false, pictures: [], video: null, voice: null, song: null,
     parts: [newPart(), newPart(), newPart(), newPart()], result: null,
   };
@@ -80,6 +81,7 @@ export function readProject(text) {
     project: String(saved.project || fresh.project),
     mode: known(saved.mode, MODES, "words"), shape: known(saved.shape, SHAPES, "wide"), size: known(saved.size, SIZES, "full"),
     story: String(saved.story ?? ""), sound: String(saved.sound ?? ""), music: String(saved.music ?? ""),
+    lyrics: String(saved.lyrics ?? ""), language: known(saved.language, LANGUAGES, "English"),
     look: known(saved.look, LOOKS, ""), speed: known(saved.speed, SPEEDS, "auto"), tiled: Boolean(saved.tiled),
     seed: Math.floor(number(saved.seed, 0, Number.MAX_SAFE_INTEGER, 1)),
     pictures: (Array.isArray(saved.pictures) ? saved.pictures : []).map((picture) => media(picture, PICTURE_JOBS, "person")).filter(Boolean).slice(0, MOST_PICTURES),
@@ -195,6 +197,39 @@ export function fitSong(project, seconds, hasTake = () => false) {
     parts.push(newPart({ seconds: Math.round(Math.min(13, Math.max(SHORTEST, left / more)) * 10) / 10 }));
   }
   return runs() - seconds;
+}
+
+// ---- the words of the song: one line each, with the second it starts in front, "[0:12.5] Come on home" ----
+
+const STAMPS = /^(?:\s*\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\])+/;
+
+// Every line as typed: its first time in seconds, or null, and its words. A heading such as [Chorus] has no words.
+export function readLyrics(text) {
+  return String(text ?? "").split(/\r?\n/).map((line) => {
+    const stamps = line.match(STAMPS)?.[0] ?? "";
+    const first = stamps.match(/(\d+):(\d+(?:[.:]\d+)?)/);
+    const words = line.slice(stamps.length).replace(/<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g, "").trim();
+    return { time: first ? Number(first[1]) * 60 + Number(first[2].replace(":", ".")) : null, words: /^\[[^\]]*\]$/.test(words) ? "" : words };
+  });
+}
+
+export function stampOf(seconds) {
+  const tenths = Math.max(0, Math.round(seconds * 10));
+  return `[${Math.floor(tenths / 600)}:${((tenths % 600) / 10).toFixed(1).padStart(4, "0")}]`;
+}
+
+// The words with one line's time written in front of it, or taken away with null.
+export function timeLine(text, index, seconds) {
+  const lines = String(text ?? "").split(/\r?\n/);
+  if (lines[index] === undefined) return lines.join("\n");
+  const words = lines[index].replace(STAMPS, "").trim();
+  lines[index] = seconds === null ? words : `${stampOf(seconds)} ${words}`;
+  return lines.join("\n");
+}
+
+// The next line with words after this one, or -1. With untimed, the next one that has no time yet.
+export function nextLine(lines, after = -1, untimed = false) {
+  return lines.findIndex((line, index) => index > after && line.words && (!untimed || line.time === null));
 }
 
 // A typed seed: a whole number, null for an empty box (the part counts on from the video's own seed), or undefined.
