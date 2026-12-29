@@ -246,6 +246,43 @@ class WholeRun(unittest.TestCase):
         self.assertAlmostEqual(float(clip[0].mean()), 24 / 71, delta=0.02)
         self.assertEqual(M.read_clip("v.mp4", 2.0, 240).shape[0], 24)
 
+    def test_a_song_they_sing(self):
+        ramp = np.repeat(np.linspace(0, 0.9, 8 * 48000, dtype=np.float32)[None], 2, 0)  # Loudness says which second it is.
+        M.write_sound(Path(BASE) / "input/song.flac", ramp, 48000)
+        text = json.loads(project(project="sung", song={"file": "song.flac", "sing": True, "start": 1}))
+        path = self.run_it(json.dumps(text))["result"][0]
+        rows = N.planned(N.read_studio(json.dumps(text)))
+        heard = [inputs for name, inputs in calls if name == "MiniMaxH3AddGuide"]
+        self.assertEqual([guide["frame_idx"] for guide in heard], [0, 0])
+        for guide, row in zip(heard, rows):  # Each part hears its own stretch, the seconds it starts on included.
+            second = 1 + (row["at"] - row["carry"]) / 24
+            self.assertAlmostEqual(float(guide["audio"]["waveform"][0, 0, 0]), second * 0.9 / 8, delta=0.002)
+            self.assertAlmostEqual(guide["audio"]["waveform"].shape[-1] / 48000, row["frames"] / 24, delta=0.01)
+        self.assertNotIn("audio_latent", self.guides()[1][0])
+        for take, row in zip([M.read_sound(N.take_paths(N.project_folder(N.read_studio(json.dumps(text))), row["id"], row["key"])["sound"]) for row in rows], rows):
+            self.assertAlmostEqual(float(take["waveform"][0, 0, 24000]), (1.5 + row["at"] / 24) * 0.9 / 8, delta=0.004)
+        video = M.read_sound(path)["waveform"][0, 0]
+        self.assertAlmostEqual(float(video[4 * 48000 - 4800 : 4 * 48000 + 4800].mean()), 5 * 0.9 / 8, delta=0.01)
+        # A part where nobody sings hears no song, and not the singing before it either.
+        calls.clear()
+        text["parts"][1]["sings"] = False
+        self.run_it(json.dumps(text))
+        self.assertNotIn("MiniMaxH3AddGuide", [name for name, _ in calls])
+        self.assertNotIn("audio_latent", self.guides()[0][0])
+        # Too short a song is said before anything is made.
+        calls.clear()
+        text["parts"][1]["sings"], text["song"]["start"] = True, 6
+        with self.assertRaisesRegex(ValueError, "Your song ends before part 2"):
+            self.run_it(json.dumps(text))
+        self.assertEqual(calls, [])
+
+    def test_a_song_starts_with_the_video_it_keeps_going(self):
+        song = {"file": "song2.flac", "start": 0}
+        M.write_sound(Path(BASE) / "input/song2.flac", np.full((2, 4 * 48000), 0.5, dtype=np.float32), 48000)
+        wave = M.song_for(song, -39 / 24, 3)["waveform"][0, 0]
+        self.assertEqual((wave.shape[0], float(wave[:77000].abs().max())), (3 * 48000, 0.0))
+        self.assertGreater(float(wave[79000]), 0.4)
+
     def test_files_stay_in_comfys_folders(self):
         (Path(BASE) / "secret.png").write_bytes(b"x")
         for name in ("../secret.png", str(Path(BASE) / "secret.png"), "../secret.png [output]"):

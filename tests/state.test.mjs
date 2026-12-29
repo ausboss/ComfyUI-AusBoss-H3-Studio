@@ -123,3 +123,38 @@ test("a part's own prompt is kept only when it says something else", () => {
   assert.match(S.promptClock({ carry: 1.62 }), /begins at 1\.62 s/);
   assert.match(S.promptClock({ carry: 0 }), /from the start of this part/);
 });
+
+test("a song keeps whether they sing it, and a part whether it sings", () => {
+  const project = S.newProject();
+  assert.equal(project.parts[0].sings, true);
+  project.song = { file: "song.wav", start: 2, sing: true };
+  project.parts[1].sings = false;
+  const back = S.readProject(JSON.stringify(project));
+  assert.equal(back.song.sing, true);
+  assert.deepEqual(back.parts.map((part) => part.sings), [true, false, true, true]);
+  assert.equal(S.readProject('{"song":{"file":"a.wav"},"parts":[{"id":"aaaa"}]}').song.sing, false);
+});
+
+test("part lengths match the server's", () => {
+  const project = S.newProject();
+  assert.deepEqual([0, 1].map((index) => S.partSeconds(project, index)), [124 / 24, 119 / 24]);
+  assert.equal(S.partSeconds(project, 1, 15), (362 - 39) / 24);
+  Object.assign(project.parts[1], { cut: true, text: "The yard" });
+  assert.equal(S.partSeconds(project, 1), 119 / 24);
+});
+
+test("the video can run as long as the song", () => {
+  for (const seconds of [6, 21, 33.3, 40, 95, 190, 300]) {
+    const project = S.newProject();
+    project.parts[0].text = "She sings.";
+    const over = S.fitSong(project, seconds);
+    assert.ok(Math.abs(over) < 1.6, `${seconds}: ${over}`);
+    assert.ok(project.parts.length <= S.MOST_PARTS);
+    assert.equal(project.parts[0].text, "She sings.");
+  }
+  assert.ok(S.fitSong(S.newProject(), 600) < -100);
+  const full = S.newProject();
+  for (const part of full.parts) part.text = "Words.";
+  assert.ok(S.fitSong(full, 10) > 9);
+  assert.equal(full.parts.length, 4);
+});

@@ -62,6 +62,8 @@ export function ensureStudioCss() {
 .ausboss-h3s.dropping::after{content:"Drop it here";position:absolute;inset:4px;display:grid;place-items:center;border-radius:${RADIUS_CARD}px;outline:2px dashed ${T.brand};background:rgba(8,20,19,.8);color:${T.brandInk};font:600 16px/1 ${FONT_UI};z-index:9;pointer-events:none}
 .ausboss-h3s-set{display:inline-flex;align-items:center;gap:6px;color:${T.label};font-size:11px}
 .ausboss-h3s-set>.ausboss-scrub{height:24px}
+.ausboss-h3s-song{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1 0 100%}
+.ausboss-h3s.sung .ausboss-h3s-heard,.ausboss-h3s.sung .ausboss-h3s-hears:not(.seed){opacity:.45}
 .ausboss-h3s-list{flex:1 1 0;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding-right:4px;scrollbar-width:thin;scrollbar-color:${T.fillHover} transparent}
 .ausboss-h3s-part{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px;padding:6px;border-radius:${RADIUS_CONTROL}px;background:rgba(255,255,255,.035);flex:none;border-left:3px solid ${T.switchOff}}
 .ausboss-h3s-part.ready{border-left-color:${T.brand}}

@@ -261,7 +261,7 @@ class Studio {
           else project.video = { ...saved, job: "keep going" };
         } else if (kind === "audio") {
           if (slot === "voice" || (slot !== "song" && project.mode === "refs" && !project.voice)) project.voice = saved;
-          else project.song = saved;
+          else project.song = { ...saved, sing: Boolean(project.song?.sing) };
         } else if (kind === "image") {
           if (project.mode === "words") project.mode = "start";
           const most = project.mode === "start" ? 2 : S.MOST_PICTURES;
@@ -274,7 +274,7 @@ class Studio {
           showToast({ severity: "warn", detail: `${file.name} is not a picture, a video or a sound.` });
           continue;
         }
-        if (kind !== "audio" || project.voice === saved) S.release(project);
+        if (kind !== "audio" || project.voice === saved || project.song?.sing) S.release(project);
         this.save();
         this.draw();
       } catch (error) {
@@ -588,12 +588,12 @@ class Studio {
     const video = mode === "refs" || project.video?.job === "keep going" ? project.video : null;
     this.tiles.append(this.tile("video", mode === "refs" ? "Video" : "Keep going from a video", video, "video", { under: video ? job : null, onRemove: () => { project.video = null; } }));
     if (mode === "refs") this.tiles.append(this.tile("voice", "Voice to copy", project.voice, "audio", { accept: "audio/*,video/*", under: project.voice ? el("div", "ausboss-h3s-note", "Voice") : null, onRemove: () => { project.voice = null; } }));
-    this.tiles.append(this.tile("song", "Song under it", project.song, "audio", { under: project.song ? el("div", "ausboss-h3s-note", "Song") : null, onRemove: () => { project.song = null; } }));
+    this.tiles.append(this.tile("song", "Song", project.song, "audio", { under: project.song ? el("div", "ausboss-h3s-note", "Song") : null, onRemove: () => { project.song = null; } }));
 
     this.mediaSettings.replaceChildren();
     const time = (name, title, media, key, extra = {}) => {
       const set = el("label", "ausboss-h3s-set", name);
-      const scrub = makeScrubInput({ value: media[key], min: 0, max: 3600, step: 0.5, fineStep: 0.1, decimals: 1, width: 84, unit: "s", title, onChange: (value) => { media[key] = value; }, onSettle: () => { if (media !== project.song) S.release(project); this.save(); }, ...extra });
+      const scrub = makeScrubInput({ value: media[key], min: 0, max: 3600, step: 0.5, fineStep: 0.1, decimals: 1, width: 84, unit: "s", title, onChange: (value) => { media[key] = value; }, onSettle: () => { if (media !== project.song || project.song.sing) S.release(project); this.save(); }, ...extra });
       set.append(scrub.root);
       this.mediaSettings.append(set);
     };
@@ -610,9 +610,25 @@ class Studio {
     if (mode === "refs" && project.voice) time("Voice from", "The second of the clip where the voice starts. 10 seconds are used.", project.voice, "start");
     if (project.song) {
       time("Song from", "The second of the song to start on.", project.song, "start");
-      time("Loud", "How loud the song is under the video's own sound.", project.song, "level", { max: 1, step: 0.05, fineStep: 0.01, decimals: 2, unit: "" });
+      if (!project.song.sing) time("Loud", "How loud the song is under the video's own sound.", project.song, "level", { max: 1, step: 0.05, fineStep: 0.01, decimals: 2, unit: "" });
+      const row = el("div", "ausboss-h3s-song");
+      const sing = this.pills(S.SONG_JOBS, () => Boolean(project.song.sing), (value) => { project.song.sing = value; S.release(project); this.save(); this.draw(); });
+      const fit = compactAction("As long as the song", "Adds empty parts until the video runs as long as your song. Parts with words stay as they are.");
+      fit.addEventListener("click", () => this.fitSong());
+      row.append(sing.root, fit);
+      this.mediaSettings.append(row);
     }
     this.mediaSettings.hidden = !this.mediaSettings.childElementCount;
+  }
+
+  fitSong() {
+    const seconds = this.plan?.song_seconds;
+    if (!seconds) { showToast({ severity: "warn", detail: "The length of your song is not known yet. Try again in a moment." }); return; }
+    const over = S.fitSong(this.project, seconds, (id) => Boolean(this.planOf(id)?.takes.length));
+    if (over < -1.5) showToast({ severity: "warn", detail: `A video holds ${S.MOST_PARTS} parts. This one stops ${S.clock(-over)} before the song does. Make some parts longer.` });
+    else if (over > 1.5) showToast({ severity: "warn", detail: `Your parts run ${S.clock(over)} longer than the song. Make some shorter, or take one out.` });
+    this.save();
+    this.drawParts();
   }
 
   newSeed() {
@@ -645,6 +661,10 @@ class Studio {
     cut.setAttribute("aria-checked", String(part.cut));
     cut.hidden = index === 0;
     cut.addEventListener("click", () => { S.editPart(this.project, part.id, { cut: !part.cut }); cut.setAttribute("aria-checked", String(part.cut)); this.save(); });
+    const sings = panelSwitch("Sings", "On: H3 hears the song here and the mouths follow it. Off: nobody sings in this part. The song still plays.");
+    sings.style.marginLeft = "0";
+    sings.setAttribute("aria-checked", String(part.sings));
+    sings.addEventListener("click", () => { S.editPart(this.project, part.id, { sings: !part.sings }); sings.setAttribute("aria-checked", String(part.sings)); this.save(); this.drawPlan(); });
     const takes = el("span", "ausboss-h3s-takes");
     const back = compactAction("◀", "The take before");
     const on = compactAction("▶", "The next take");
@@ -675,7 +695,7 @@ class Studio {
     });
     const group = el("span", "ausboss-h3s-group");
     group.append(takes, redo, up, down, remove);
-    tools.append(time, seconds.root, cut, group);
+    tools.append(time, seconds.root, cut, sings, group);
     const area = this.area(index ? "What happens next" : "What happens first", 2, (text) => { S.editPart(this.project, part.id, { text }); this.save(); });
     area.value = part.text;
     const hears = el("label", "ausboss-h3s-hears", "Sound");
@@ -704,7 +724,7 @@ class Studio {
     const note = el("div", "ausboss-h3s-note");
     side.append(tools, area, under, raw.box, note);
     row.append(thumb, side);
-    this.rows.set(part.id, { row, thumb, time, takes, place, back, on, redo, sound, seed, note, area, prompt, raw });
+    this.rows.set(part.id, { row, thumb, time, takes, place, back, on, redo, sound, seed, note, area, prompt, raw, sings });
     return row;
   }
 
@@ -778,6 +798,10 @@ class Studio {
   // Everything that follows from the server's answer and from a run.
   drawPlan() {
     let at = 0;
+    const sung = Boolean(this.project.song?.sing);
+    this.root.classList.toggle("sung", sung); // The song is all the finished video plays, so the sound fields step back.
+    this.sound.placeholder = sung ? "Not used while they sing" : "Like rain on a window";
+    this.music.placeholder = sung ? "Not used while they sing" : "None. Like a slow piano";
     this.project.parts.forEach((part, index) => {
       const refs = this.rows.get(part.id);
       const plan = this.planOf(part.id);
@@ -786,6 +810,8 @@ class Studio {
       const making = this.making?.part === part.id;
       refs.time.textContent = `${S.clock(at)} – ${S.clock(at + seconds)}`;
       at += seconds;
+      refs.sings.hidden = !sung;
+      refs.area.placeholder = sung && part.sings ? 'Who sings and what they do. Add the words if you know them: @1 sings "Come on home"' : index ? "What happens next" : "What happens first";
       refs.row.classList.toggle("ready", Boolean(plan?.ready) && !making);
       refs.row.classList.toggle("making", making);
       const take = plan?.takes.find((one) => one.key === plan.key) ?? null;
@@ -799,7 +825,7 @@ class Studio {
       refs.redo.textContent = plan?.ready ? "Redo" : "Make";
       refs.redo.title = plan?.ready ? "A new take of this part only. The old one stays on the arrows." : "Makes the video up to and with this part.";
       refs.redo.disabled = this.busy;
-      refs.sound.placeholder = this.project.sound.trim() ? `Same: ${this.project.sound.trim()}` : "Its own sound, if it needs one";
+      refs.sound.placeholder = sung ? "Not used while they sing" : this.project.sound.trim() ? `Same: ${this.project.sound.trim()}` : "Its own sound, if it needs one";
       if (document.activeElement !== refs.seed) refs.seed.value = plan?.seed ?? "";
       this.drawPrompt(part, refs, plan);
       refs.note.classList.toggle("warn", Boolean(plan?.jumps));

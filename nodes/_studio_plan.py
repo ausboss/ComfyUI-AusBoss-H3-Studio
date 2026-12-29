@@ -56,6 +56,7 @@ class Part:
     raw: str = ""  # The part's own prompt, word for word. Empty: the studio writes it.
     seconds: float = 5.0
     cut: bool = False
+    sings: bool = True  # Only counts with a song they sing.
     seed: int | None = None
     pick: str = ""
 
@@ -118,6 +119,7 @@ def _media(value, jobs=(), otherwise=""):
         "end": _number(value.get("end"), 0, 86400, 0.0),
         "level": _number(value.get("level"), 0, 1, 0.5),
         "keep_sound": bool(value.get("keep_sound")),
+        "sing": bool(value.get("sing")),
     }
 
 
@@ -147,6 +149,7 @@ def read_studio(text):
                 raw=_text(row.get("raw"), MOST_PROMPT).strip(),
                 seconds=_number(row.get("seconds"), SHORTEST_SECONDS, LONGEST_SECONDS, 5.0),
                 cut=bool(row.get("cut")),
+                sings=bool(row.get("sings", True)),
                 seed=_seed(row.get("seed")),
                 pick=pick if KEY.fullmatch(pick) else "",
             )
@@ -252,13 +255,23 @@ def used_voice(studio):
     return studio.voice if studio.mode == REFS else None
 
 
+def sung_song(studio):
+    """The song people in the video sing, or None when it only plays under it."""
+    return studio.song if studio.song and studio.song["sing"] else None
+
+
+def sings_in(studio, part):
+    """Whether somebody sings the song in this part, so H3 hears it."""
+    return sung_song(studio) is not None and part.sings
+
+
 def has_line(text):
     return bool(re.search(r'["\u201c][^"\u201d]+["\u201d]', text))
 
 
 def speaks(studio, part):
-    """Whether somebody says a line in this part, so the voice clip goes along."""
-    return has_line(part.raw or f"{studio.story} {part.text}")
+    """Whether somebody says a line in this part, so the voice clip goes along. A sung line has the song's own voice."""
+    return not sings_in(studio, part) and has_line(part.raw or f"{studio.story} {part.text}")
 
 
 def take_paths(folder, part_id, key):
@@ -306,6 +319,8 @@ def plan(studio, folder, mark=lambda name: name, own=None):
         "music": studio.music, "look": studio.look, "speed": studio.speed, "setup": studio.setup,
         "tiled": studio.tiled,
     }
+    if sung_song(studio):  # The song is all the finished video plays, so these change nothing.
+        shared["sound"] = shared["music"] = ""
     rows, at, before = [], 0, ""
     for index, part in enumerate(studio.parts):
         last = index == len(studio.parts) - 1
@@ -314,7 +329,7 @@ def plan(studio, folder, mark=lambda name: name, own=None):
         carry = CARRY_CUT if follows and part.cut and (part.text.strip() or part.raw) else CARRY if follows or keeps else 0
         frames = frames_for(part.seconds, carry)
         seed = part.seed if part.seed is not None else (studio.seed + index) % 2**63
-        recipe = {**shared, "sound": part.sound or studio.sound, "text": part.text, "cut": part.cut and index > 0, "frames": frames, "seed": seed}
+        recipe = {**shared, "sound": "" if sung_song(studio) else part.sound or studio.sound, "text": part.text, "cut": part.cut and index > 0, "frames": frames, "seed": seed}
         if part.raw:  # Its own prompt says all of it, so a change to the words does not make this part again.
             recipe.update({"raw": part.raw, **dict.fromkeys(("story", "sound", "music", "look", "text"), "")})
         if studio.mode == REFS:
@@ -329,11 +344,14 @@ def plan(studio, folder, mark=lambda name: name, own=None):
             recipe["video"] = [mark(video["file"]), video["job"], video["start"], at, video["keep_sound"]]
         if voice is not None and speaks(studio, part):
             recipe["voice"] = [mark(voice["file"]), voice["start"]]
+        if sings_in(studio, part):
+            recipe["song"] = [mark(studio.song["file"]), round(studio.song["start"] + at / FPS, 3)]
         itself = digest(recipe)
         key = digest([itself, before if follows else ""])
         takes = takes_of(folder, part.id)
         fits = {take["key"]: take for take in takes if take.get("width") == width and take.get("height") == height}
-        kept = part.pick if part.pick in fits else ""
+        # A kept take only fits the stretch of the song it was made to.
+        kept = part.pick if part.pick in fits and fits[part.pick].get("song") == recipe.get("song") else ""
         take = fits.get(kept or key)
         why = ""
         if take is None:
@@ -342,7 +360,7 @@ def plan(studio, folder, mark=lambda name: name, own=None):
         rows.append(
             {
                 "part": part, "index": index, "id": part.id, "follows": follows, "keeps": keeps, "last": last,
-                "carry": carry, "frames": frames, "seed": seed, "itself": itself, "key": kept or key, "kept": bool(kept),
+                "carry": carry, "frames": frames, "seed": seed, "song": recipe.get("song"), "itself": itself, "key": kept or key, "kept": bool(kept),
                 "ready": take is not None, "why": why, "at": at, "length": length, "takes": takes,
                 "width": width, "height": height,
                 "jumps": bool(kept and follows and take.get("before") and take["before"] != before),
