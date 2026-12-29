@@ -16,6 +16,9 @@ import os
 from pathlib import Path
 import re
 
+from ._h3_script_helpers import SIGN_CUE, SPEECH_CUE, read_script
+from ._studio_lyrics import lines_between
+
 FPS = 24
 CARRY = 39  # The frames a part starts on: the end of the one before.
 # A new shot only needs to see who and what was there, and the full 39 are more likely to leave lines on the new view.
@@ -42,6 +45,7 @@ MOVES, SWAP, EDIT, KEEP = "copy its moves", "swap the person", "change something
 VIDEO_JOBS = (MOVES, SWAP, EDIT, KEEP)
 READS_ALONG = (MOVES, SWAP, EDIT)  # Each part watches its own stretch of the video.
 SPEEDS = ("auto", "turbo 8", "pika 6")
+LANGUAGES = ("English", "Chinese", "Japanese", "Korean", "Spanish", "French", "German", "Italian", "Portuguese", "Russian")
 
 ID = re.compile(r"[a-z0-9]{4,24}")
 PRONOUN = re.compile(r"\b(?:he|she|they|him|her|them|his|their)\b", re.I)
@@ -71,6 +75,8 @@ class Studio:
     sound: str = ""
     music: str = ""
     look: str = ""
+    lyrics: str = ""  # The song's words, a line each, with the second it starts: "[0:12.5] Come on home".
+    language: str = LANGUAGES[0]
     seed: int = 1
     speed: str = "auto"
     tiled: bool = False
@@ -165,6 +171,8 @@ def read_studio(text):
         sound=_text(data.get("sound"), 1000).strip(),
         music=_text(data.get("music"), 1000).strip(),
         look=_text(data.get("look"), 60).strip(),
+        lyrics=_text(data.get("lyrics"), MOST_PROMPT).strip(),
+        language=_one_of(data.get("language"), LANGUAGES, LANGUAGES[0]),
         seed=_seed(data.get("seed")) or 0,
         speed=_one_of(data.get("speed"), SPEEDS, "auto"),
         tiled=bool(data.get("tiled")),
@@ -217,7 +225,8 @@ def used_pictures(studio):
 
 def part_pictures(studio, index):
     """{number: picture} for one part of a References video: the ones it names with @1, and the ones that count for
-    every part. So a part never shows H3 a thing it has no words for, and changing a picture only remakes its parts."""
+    every part. So a part never shows H3 a thing it has no words for, and changing a picture only remakes its parts.
+    The picture the video starts or ends on is a person like any other in a part that names it somewhere in between."""
     numbered = dict(enumerate(studio.pictures, 1))
     named = {int(number) for number in re.findall(r"@(\d)\b", f"{studio.story} {studio.parts[index].text}")}
     anywhere = {int(number) for number in re.findall(r"@(\d)\b", " ".join([studio.story, *(part.text for part in studio.parts)]))}
@@ -226,14 +235,18 @@ def part_pictures(studio, index):
     words = studio.parts[index].text
     fresh = index == 0 or studio.parts[index].cut
     # The first person is in a part that names nobody, unless it is a new shot of something else altogether.
-    alone = not named & set(people) and (not fresh or not words or not anywhere & set(people) or bool(PRONOUN.search(words)))
+    between = {
+        number for number in named & set(numbered) if numbered[number]["job"] in ("start on it", "end on it")
+        and index != (0 if numbered[number]["job"] == "start on it" else len(studio.parts) - 1)
+    }
+    alone = not named & {*people, *between} and (not fresh or not words or not anywhere & set(people) or bool(PRONOUN.search(words)))
     chosen = set()
-    for number, picture in numbered.items():
+    for number, picture in list(numbered.items()):
         job = picture["job"]
-        if job == "start on it":
-            use = index == 0
-        elif job == "end on it":
-            use = index == len(studio.parts) - 1
+        if job in ("start on it", "end on it"):
+            use = index == (0 if job == "start on it" else len(studio.parts) - 1)
+            if not use and number in named:
+                numbered[number], use = {**picture, "job": "person"}, True
         elif number in named or job == "style":
             use = True
         elif job in ("person", "character sheet"):
@@ -266,12 +279,28 @@ def sings_in(studio, part):
 
 
 def has_line(text):
-    return bool(re.search(r'["\u201c][^"\u201d]+["\u201d]', text))
+    """Whether somebody says something in a part's words, read the way its prompt is written. A sign's words do not count."""
+    return any(moment.speech for moment in read_script(text).moments)
+
+
+QUOTES = re.compile(r'["\u201c]([^"\u201c\u201d]+)["\u201d]')
+
+
+def own_lyrics(text):
+    """Whether a part's own words already say what is sung in it."""
+    return any(SPEECH_CUE.search(text[: quote.start()] + " ") or not SIGN_CUE.search(text[: quote.start()] + " ") for quote in QUOTES.finditer(text))
+
+
+def prompt_has_line(prompt):
+    """The same for a whole prompt. H3's own form marks what is said with <d>."""
+    return "<d>" in prompt or own_lyrics(prompt)
 
 
 def speaks(studio, part):
     """Whether somebody says a line in this part, so the voice clip goes along. A sung line has the song's own voice."""
-    return not sings_in(studio, part) and has_line(part.raw or f"{studio.story} {part.text}")
+    if sings_in(studio, part):
+        return False
+    return prompt_has_line(part.raw) if part.raw else has_line(f"{studio.story}\n{part.text}")
 
 
 def take_paths(folder, part_id, key):
@@ -322,11 +351,27 @@ def plan(studio, folder, mark=lambda name: name, own=None):
     if sung_song(studio):  # The song is all the finished video plays, so these change nothing.
         shared["sound"] = shared["music"] = ""
     rows, at, before = [], 0, ""
+
+    def carried(index):
+        """How many frames of the one before a part starts on."""
+        part = studio.parts[index]
+        if index > 0 and not (part.cut and studio.mode == REFS):
+            return CARRY_CUT if part.cut and (part.text.strip() or part.raw) else CARRY
+        return CARRY if index == 0 and video is not None and video["job"] == KEEP else 0
+
+    def lines_of(index):
+        """The lyrics that are sung in a part. Every part counts, so a line always has exactly one."""
+        starts, second = [row["at"] / FPS for row in rows], at / FPS
+        for later in range(index, len(studio.parts)):
+            starts.append(second)
+            second += (frames_for(studio.parts[later].seconds, carried(later)) - carried(later)) / FPS
+        return lines_between(studio.lyrics, [0, *(studio.song["start"] + start for start in [*starts, second]), 1e9])[index + 1]
+
     for index, part in enumerate(studio.parts):
         last = index == len(studio.parts) - 1
         follows = index > 0 and not (part.cut and studio.mode == REFS)
         keeps = index == 0 and video is not None and video["job"] == KEEP
-        carry = CARRY_CUT if follows and part.cut and (part.text.strip() or part.raw) else CARRY if follows or keeps else 0
+        carry = carried(index)
         frames = frames_for(part.seconds, carry)
         seed = part.seed if part.seed is not None else (studio.seed + index) % 2**63
         recipe = {**shared, "sound": "" if sung_song(studio) else part.sound or studio.sound, "text": part.text, "cut": part.cut and index > 0, "frames": frames, "seed": seed}
@@ -344,12 +389,24 @@ def plan(studio, folder, mark=lambda name: name, own=None):
             recipe["video"] = [mark(video["file"]), video["job"], video["start"], at, video["keep_sound"]]
         if voice is not None and speaks(studio, part):
             recipe["voice"] = [mark(voice["file"]), voice["start"]]
+        words = []
         if sings_in(studio, part):
+            lips = studio.mode == REFS and video is not None and video["job"] in (SWAP, EDIT)  # Those keep the clip's own.
+            if studio.lyrics and not lips and not part.raw and not own_lyrics(part.text):
+                words = lines_of(index)
+            if words:
+                recipe["lyrics"] = words
             recipe["song"] = [mark(studio.song["file"]), round(studio.song["start"] + at / FPS, 3)]
-        itself = digest(recipe)
-        key = digest([itself, before if follows else ""])
         takes = takes_of(folder, part.id)
         fits = {take["key"]: take for take in takes if take.get("width") == width and take.get("height") == height}
+        if studio.language != LANGUAGES[0] and not part.raw and (words or ((studio.mode == REFS or sings_in(studio, part)) and own_lyrics(f"{studio.story} {part.text}"))):
+            recipe["language"] = studio.language
+        # Low memory changes how a take is made, not what is in it. So one made the other way still counts.
+        for tiled in (studio.tiled, not studio.tiled, studio.tiled):
+            itself = digest({**recipe, "tiled": tiled})
+            key = digest([itself, before if follows else ""])
+            if key in fits:
+                break
         # A kept take only fits the stretch of the song it was made to.
         kept = part.pick if part.pick in fits and fits[part.pick].get("song") == recipe.get("song") else ""
         take = fits.get(kept or key)
@@ -360,7 +417,7 @@ def plan(studio, folder, mark=lambda name: name, own=None):
         rows.append(
             {
                 "part": part, "index": index, "id": part.id, "follows": follows, "keeps": keeps, "last": last,
-                "carry": carry, "frames": frames, "seed": seed, "song": recipe.get("song"), "itself": itself, "key": kept or key, "kept": bool(kept),
+                "carry": carry, "frames": frames, "seed": seed, "song": recipe.get("song"), "lyrics": words, "itself": itself, "key": kept or key, "kept": bool(kept),
                 "ready": take is not None, "why": why, "at": at, "length": length, "takes": takes,
                 "width": width, "height": height,
                 "jumps": bool(kept and follows and take.get("before") and take["before"] != before),

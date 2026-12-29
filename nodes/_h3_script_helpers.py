@@ -756,8 +756,11 @@ def before_the_action(number, text, cast, wearers):
         notes.append(IN_THE_PLACE.format(place=places[0]))
     people = people_in(text, cast)
     if len(people) > 1 and not NAMES_A_SPOT.search(text) and cast.video != SWAP:  # A swap's people stand where the video has them.
-        spots = [f"{person} is on the {spot}" for person, spot in zip(people, SPOTS[len(people)])]
-        notes.append(sentence(", ".join(spots[:-1]) + f" and {spots[-1]} of the frame"))
+        if len(people) in SPOTS:
+            spots = [f"{person} is on the {spot}" for person, spot in zip(people, SPOTS[len(people)])]
+            notes.append(sentence(", ".join(spots[:-1]) + f" and {spots[-1]} of the frame"))
+        else:
+            notes.append(f"From left to right in the frame: {', '.join(people[:-1])} and {people[-1]}.")
     for slot, wearer in wearers.items():
         outfit = cast.subjects[slot]
         if outfit not in text and (wearer in people or wearer in text):

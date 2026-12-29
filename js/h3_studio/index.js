@@ -20,7 +20,7 @@ import * as S from "./state.mjs";
 
 const NODE_CLASS = "AUSBOSS_NODES_H3Studio";
 const EVENT = "ausboss.h3_studio";
-const OPENS_AT = [1240, 880];
+const OPENS_AT = [1240, 940];
 const MIN_WIDTH = 460;
 const MIN_HEIGHT = 560;
 const PLAN_DELAY = 250;
@@ -82,7 +82,7 @@ class Studio {
   // A change that reaches every part.
   change(words, { release = true } = {}) {
     Object.assign(this.project, words);
-    if (release) S.release(this.project);
+    if (release && S.readAnywhere(this.project, Object.keys(words))) S.release(this.project);
     this.save();
   }
 
@@ -130,8 +130,15 @@ class Studio {
         });
         const plan = await reply.json();
         if (turn !== this.planTurn) return;
+        const sang = this.sang;
         this.plan = plan.error ? { ...(this.plan ?? { parts: [], prompts: [] }), problem: plan.error } : plan;
         if (this.plan.width && this.plan.height) this.stage.style.setProperty("--h3s-shape", (this.plan.width / this.plan.height).toFixed(3));
+        if (sang && !plan.error) { // Other words for a part let go of its kept take. The rest keep theirs.
+          this.sang = null;
+          const other = this.project.parts.filter((part) => part.pick && sang.get(part.id) && JSON.stringify(this.planOf(part.id)?.lyrics) !== sang.get(part.id));
+          for (const part of other) part.pick = "";
+          if (other.length) this.save();
+        }
       } catch {
         if (turn !== this.planTurn) return;
         this.plan = { parts: [], prompts: [], problem: "The server did not answer. Is ComfyUI still running?" };
@@ -252,7 +259,7 @@ class Studio {
 
   async take(files, slot = "") {
     for (const file of files) {
-      const kind = kindOf(file);
+      const kind = S.kindIn(slot, kindOf(file));
       try {
         const saved = { file: await this.upload(file), start: 0, end: 0, level: 0.5, keep_sound: false };
         const { project } = this;
@@ -399,6 +406,7 @@ class Studio {
       this.run({ task: "write" });
     });
     storyCap.append(this.writeButton);
+    this.buildLyrics();
     this.story = this.area("Who or what is in it, where it is, what the light is like. Every part gets this.", 3, (story) => this.change({ story }));
     const heard = el("div", "ausboss-h3s-row");
     this.sound = this.field("Like rain on a window", "What you hear in every part. A part with its own sound uses that instead.", (sound) => this.change({ sound }));
@@ -421,7 +429,13 @@ class Studio {
     });
     partsCap.append(add);
     this.list = el("div", "ausboss-h3s-list");
-    right.append(storyCap, this.story, heard, this.draftBox, partsCap, this.list);
+    const story = el("div", "ausboss-h3s-col");
+    this.heard = heard;
+    story.append(storyCap, this.story, heard);
+    const words = el("div", "ausboss-h3s-words");
+    words.append(story, this.lyricsBox);
+    left.append(words);
+    right.append(partsCap, this.draftBox, this.list);
 
     const foot = el("div", "ausboss-h3s-foot");
     this.says = el("div", "ausboss-h3s-says");
@@ -473,6 +487,139 @@ class Studio {
     this.draw();
   }
 
+  // The words of the song, all in one place. Each part gets the lines that are sung in it.
+  buildLyrics() {
+    this.lyricsBox = el("div", "ausboss-h3s-col");
+    const cap = el("div", "ausboss-h3s-cap", "Lyrics");
+    this.tap = compactAction("Tap along", "Plays the song. Tap at the start of every line, and it gets its time.");
+    this.tap.addEventListener("click", () => (this.tapping ? this.endTap() : this.startTap()));
+    this.language = this.select(S.LANGUAGES, this.project.language, "The language they sing in", (language) => this.setLanguage(language));
+    cap.append(this.language, this.tap);
+    this.lyrics = this.area("Paste the words of the song, a line each. Then press Tap along to give every line its time.\nWords with times, like [0:12.5] Come on home, work right away.", 4, (lyrics) => this.setLyrics(lyrics));
+    this.lyricsNote = el("div", "ausboss-h3s-note");
+    this.tapBox = el("div", "ausboss-h3s-tap");
+    this.tapBox.hidden = true;
+    this.singer = el("audio");
+    Object.assign(this.singer, { controls: true, preload: "auto" });
+    this.tapLines = el("div", "ausboss-h3s-lines");
+    this.tapNow = el("button", "ausboss-h3s-go", "This line starts now");
+    this.tapNow.type = "button";
+    this.tapNow.title = "Or press Space";
+    this.tapNow.addEventListener("pointerdown", (event) => { if (event.button === 0) this.tapLine(); });
+    const again = compactAction("Back one line", "Takes the last time away and plays a little of the song again");
+    again.addEventListener("click", () => this.untapLine());
+    const row = el("div", "ausboss-h3s-row");
+    row.append(this.tapNow, again);
+    this.tapBox.append(this.singer, this.tapLines, row);
+    this.tapBox.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") this.endTap();
+      else if (event.key !== " ") return;
+      else if (!event.repeat) this.tapLine(); // The moment the key goes down. A button's own click waits until it comes up.
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
+    this.lyricsBox.append(cap, this.lyrics, this.tapBox, this.lyricsNote);
+  }
+
+  setLyrics(lyrics) {
+    this.sang ??= new Map(this.project.parts.map((part) => [part.id, JSON.stringify(this.planOf(part.id)?.lyrics)]));
+    this.project.lyrics = lyrics;
+    this.save();
+    this.drawLyrics();
+  }
+
+  // Only the parts with words in them are made again in another language.
+  setLanguage(language) {
+    const { project } = this;
+    project.language = language;
+    const said = /["\u201c]/.test(project.story);
+    for (const part of project.parts) if (!part.raw.trim() && (said || /["\u201c]/.test(part.text) || this.planOf(part.id)?.lyrics?.length)) part.pick = "";
+    this.save();
+    this.drawMore();
+    this.drawLyrics();
+  }
+
+  startTap() {
+    const each = S.oneTimeEach(this.project.lyrics);
+    if (each !== this.project.lyrics) this.setLyrics(each);
+    const lines = S.readLyrics(this.project.lyrics);
+    const untimed = S.nextLine(lines, -1, true);
+    this.line = untimed < 0 ? S.nextLine(lines) : untimed;
+    if (this.line < 0) { showToast({ severity: "warn", detail: "Paste the words of the song first, a line each." }); this.lyrics.focus(); return; }
+    this.player.pause();
+    this.tapping = this.project.song.file;
+    this.singer.src = viewUrl(S.viewQuery(this.project.song.file));
+    const before = lines.slice(0, this.line).findLast((line) => line.time !== null);
+    this.singer.currentTime = before ? Math.max(0, before.time - 1) : this.project.song.start;
+    this.singer.play().catch(() => {});
+    this.drawLyrics();
+    this.tapNow.focus({ preventScroll: true });
+  }
+
+  tapLine() {
+    if (!this.tapping || this.line < 0) return;
+    const text = S.timeLine(this.project.lyrics, this.line, this.singer.currentTime);
+    this.line = S.nextLine(S.readLyrics(text), this.line);
+    this.setLyrics(text);
+    if (this.line < 0) this.endTap();
+  }
+
+  untapLine() {
+    const lines = S.readLyrics(this.project.lyrics);
+    const last = lines.findLastIndex((line, index) => line.words && (this.line < 0 || index < this.line));
+    if (last < 0) return;
+    const before = lines.slice(0, last).findLast((line) => line.time !== null);
+    this.singer.currentTime = Math.max(before?.time ?? this.project.song.start, (lines[last].time ?? 0) - 3);
+    this.singer.play().catch(() => {});
+    this.line = last;
+    this.setLyrics(S.timeLine(this.project.lyrics, last, null));
+    this.tapNow.focus({ preventScroll: true });
+  }
+
+  endTap() {
+    this.tapping = false;
+    this.singer.pause();
+    this.singer.removeAttribute("src");
+    this.drawLyrics();
+  }
+
+  drawLyrics() {
+    const { project } = this;
+    if (this.tapping && (!project.song?.sing || project.song.file !== this.tapping)) { this.endTap(); return; }
+    this.lyricsBox.hidden = !project.song?.sing;
+    this.heard.hidden = Boolean(project.song?.sing); // The song is all the finished video plays.
+    if (document.activeElement !== this.lyrics) this.lyrics.value = project.lyrics;
+    this.language.value = project.language;
+    this.lyrics.hidden = Boolean(this.tapping);
+    this.tapBox.hidden = !this.tapping;
+    this.root.classList.toggle("tapping", Boolean(this.tapping)); // The lines take the room under the player meanwhile.
+    this.tap.textContent = this.tapping ? "Done" : "Tap along";
+    this.tap.classList.toggle("active", Boolean(this.tapping));
+    const lines = S.readLyrics(project.lyrics);
+    const sung = lines.filter((line) => line.words);
+    const without = sung.filter((line) => line.time === null).length;
+    this.lyricsNote.textContent = this.tapping ? "Press Space at the start of each line. Click a line to go to it."
+      : !sung.length ? "" : without === sung.length ? "No line has a time yet, so no part gets its words." : without ? `${without} of ${sung.length} lines have no time yet. No part gets those.` : "Each part gets its own lines. A part with words in quotes keeps those.";
+    if (!this.tapping) return;
+    this.tapLines.replaceChildren(...lines.map((line, index) => {
+      if (!line.words) return null;
+      const row = el("button", "", line.words);
+      row.type = "button";
+      row.classList.toggle("on", index === this.line);
+      row.prepend(el("span", "", line.time === null ? "–" : S.stampOf(line.time).slice(1, -1)));
+      row.addEventListener("click", () => {
+        this.line = index;
+        if (line.time !== null) this.singer.currentTime = Math.max(0, line.time - 2);
+        this.singer.play().catch(() => {});
+        this.drawLyrics();
+        this.tapNow.focus({ preventScroll: true });
+      });
+      return row;
+    }).filter(Boolean));
+    const on = this.tapLines.querySelector(".on");
+    if (on) this.tapLines.scrollTop = on.offsetTop - this.tapLines.clientHeight / 2 + on.offsetHeight / 2;
+  }
+
   buildMore() {
     const box = el("div", "ausboss-h3s-more");
     const line = (name, control) => { const label = el("label"); label.append(el("span", "", name), control); box.append(label); };
@@ -484,10 +631,12 @@ class Studio {
     this.speed = this.select(S.SPEEDS, this.project.speed, "Has to match the speed LoRA on your model. Auto is Turbo for Words and Start picture, and Pika for References.", (speed) => this.change({ speed }));
     this.file = this.field("h3_studio", "What the finished video's file is called", (value) => { if (this.fileName) this.fileName.value = value || "h3_studio"; this.askPlan(); });
     this.tiled = panelSwitch("", "Turns the last step into small tiles. For cards that run out of memory at the end of a part.");
-    this.tiled.addEventListener("click", () => { this.change({ tiled: !this.project.tiled }); this.drawMore(); });
+    this.tiled.addEventListener("click", () => { this.change({ tiled: !this.project.tiled }, { release: false }); this.drawMore(); });
+    this.speaks = this.select(S.LANGUAGES, this.project.language, "The language of the words in quotes and of the lyrics", (language) => this.setLanguage(language));
     line("Look", this.look);
     line("Seed", this.seed);
     line("Speed", this.speed);
+    line("Language", this.speaks);
     line("File name", this.file);
     line("Low memory", this.tiled);
     this.tiled.style.flex = "none";
@@ -503,6 +652,7 @@ class Studio {
     this.sound.value = project.sound;
     this.music.value = project.music;
     this.drawMore();
+    this.drawLyrics();
     this.drawMedia();
     this.drawParts();
     this.drawDraft();
@@ -515,6 +665,7 @@ class Studio {
     this.moreButton.classList.toggle("active", this.more);
     this.look.value = project.look;
     this.speed.value = project.speed;
+    this.speaks.value = project.language;
     if (document.activeElement !== this.seed) this.seed.value = project.seed;
     if (document.activeElement !== this.file) this.file.value = this.fileName?.value ?? "";
     this.tiled.setAttribute("aria-checked", String(project.tiled));
@@ -588,7 +739,7 @@ class Studio {
     const video = mode === "refs" || project.video?.job === "keep going" ? project.video : null;
     this.tiles.append(this.tile("video", mode === "refs" ? "Video" : "Keep going from a video", video, "video", { under: video ? job : null, onRemove: () => { project.video = null; } }));
     if (mode === "refs") this.tiles.append(this.tile("voice", "Voice to copy", project.voice, "audio", { accept: "audio/*,video/*", under: project.voice ? el("div", "ausboss-h3s-note", "Voice") : null, onRemove: () => { project.voice = null; } }));
-    this.tiles.append(this.tile("song", "Song", project.song, "audio", { under: project.song ? el("div", "ausboss-h3s-note", "Song") : null, onRemove: () => { project.song = null; } }));
+    this.tiles.append(this.tile("song", "Song", project.song, "audio", { accept: "audio/*,video/*", under: project.song ? el("div", "ausboss-h3s-note", "Song") : null, onRemove: () => { project.song = null; } }));
 
     this.mediaSettings.replaceChildren();
     const time = (name, title, media, key, extra = {}) => {
@@ -722,9 +873,10 @@ class Studio {
       if (this.open.has(part.id)) raw.box.scrollIntoView?.({ block: "nearest" });
     });
     const note = el("div", "ausboss-h3s-note");
-    side.append(tools, area, under, raw.box, note);
+    const lyrics = el("div", "ausboss-h3s-sung");
+    side.append(tools, area, lyrics, under, raw.box, note);
     row.append(thumb, side);
-    this.rows.set(part.id, { row, thumb, time, takes, place, back, on, redo, sound, seed, note, area, prompt, raw, sings });
+    this.rows.set(part.id, { row, thumb, time, takes, place, back, on, redo, sound, seed, note, area, prompt, raw, sings, hears, lyrics });
     return row;
   }
 
@@ -799,9 +951,6 @@ class Studio {
   drawPlan() {
     let at = 0;
     const sung = Boolean(this.project.song?.sing);
-    this.root.classList.toggle("sung", sung); // The song is all the finished video plays, so the sound fields step back.
-    this.sound.placeholder = sung ? "Not used while they sing" : "Like rain on a window";
-    this.music.placeholder = sung ? "Not used while they sing" : "None. Like a slow piano";
     this.project.parts.forEach((part, index) => {
       const refs = this.rows.get(part.id);
       const plan = this.planOf(part.id);
@@ -811,7 +960,9 @@ class Studio {
       refs.time.textContent = `${S.clock(at)} – ${S.clock(at + seconds)}`;
       at += seconds;
       refs.sings.hidden = !sung;
-      refs.area.placeholder = sung && part.sings ? 'Who sings and what they do. Add the words if you know them: @1 sings "Come on home"' : index ? "What happens next" : "What happens first";
+      refs.hears.hidden = sung; // The song is all the finished video plays.
+      refs.lyrics.textContent = plan?.lyrics?.length && !part.raw.trim() ? `♪ ${plan.lyrics.join(" / ")}` : "";
+      refs.area.placeholder = sung && part.sings && this.project.lyrics.trim() ? "Who sings and what they do. The words come from Lyrics" : sung && part.sings ? 'Who sings and what they do. Add the words if you know them: @1 sings "Come on home"' : index ? "What happens next" : "What happens first";
       refs.row.classList.toggle("ready", Boolean(plan?.ready) && !making);
       refs.row.classList.toggle("making", making);
       const take = plan?.takes.find((one) => one.key === plan.key) ?? null;
@@ -825,7 +976,7 @@ class Studio {
       refs.redo.textContent = plan?.ready ? "Redo" : "Make";
       refs.redo.title = plan?.ready ? "A new take of this part only. The old one stays on the arrows." : "Makes the video up to and with this part.";
       refs.redo.disabled = this.busy;
-      refs.sound.placeholder = sung ? "Not used while they sing" : this.project.sound.trim() ? `Same: ${this.project.sound.trim()}` : "Its own sound, if it needs one";
+      refs.sound.placeholder = this.project.sound.trim() ? `Same: ${this.project.sound.trim()}` : "Its own sound, if it needs one";
       if (document.activeElement !== refs.seed) refs.seed.value = plan?.seed ?? "";
       this.drawPrompt(part, refs, plan);
       refs.note.classList.toggle("warn", Boolean(plan?.jumps));
@@ -921,7 +1072,7 @@ class Studio {
 
   // The finished video is what plays when it still holds the takes on screen.
   joined() {
-    return this.project.result?.whole && this.plan?.joined && !this.standing().missing ? this.project.result : null;
+    return (!this.standing().missing && this.plan?.joined) || null;
   }
 
   isReady(id) {
@@ -1089,6 +1240,7 @@ class Studio {
     if (this.previewUrl) URL.revokeObjectURL(this.previewUrl);
     this.player.pause();
     this.ahead.removeAttribute("src");
+    this.singer.pause();
     studios.delete(this);
   }
 }

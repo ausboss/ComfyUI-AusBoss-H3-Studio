@@ -311,7 +311,8 @@ def join_takes(path, takes, width, height, sound=None, song=None, notes=None, fa
     """One video of the takes, in order. sound replaces what H3 made, and song goes under it: (AUDIO, level).
     fade lets the last second of sound die away, for a song that is longer than the video.
 
-    A take with a "lead" shows how the one before it ends, so nothing jumps where they meet."""
+    A take with a "lead" shows how the one before it ends, so nothing jumps where they meet. The sound of one that
+    "runs_on" goes straight through: it only starts on the level the one before ends on."""
     rate, waves = 48000, []
     writer = ClipWriter(path, width, height, rate, crf=16, notes=notes)
     for number, take in enumerate(takes):
@@ -321,12 +322,21 @@ def join_takes(path, takes, width, height, sound=None, song=None, notes=None, fa
         for pixels in with_lead(frames_of(take["video"]), lead):
             writer.picture(pixels)
         samples = round(writer.count / FPS * rate) - round(before / FPS * rate)
-        wave = fit_sound(read_sound(str(take["sound"]), rate=rate), samples, rate)
-        ramp = min(240, samples)  # 5 ms, so a new shot never clicks.
-        wave[:, :ramp] *= np.linspace(0, 1, ramp, dtype=np.float32)
-        wave[:, -ramp:] *= np.linspace(1, 0, ramp, dtype=np.float32)
+        wave = read_sound(str(take["sound"]), rate=rate)
+        short = 0 if wave is None else samples - wave["waveform"].shape[-1]
+        wave = fit_sound(wave, samples, rate)
+        if 0 < short < 480:  # Another sample rate can leave it a few samples short. That is not a silence.
+            wave[:, -short:] = wave[:, -short - 1 : -short]
+        up = np.linspace(0, 1, min(240, samples), dtype=np.float32)  # 5 ms, so a new shot never clicks.
+        if waves and take.get("runs_on"):
+            wave[:, : len(up)] += (waves[-1][:, -1:] - wave[:, :1]) * (1 - up)
+        else:
+            wave[:, : len(up)] *= up
+            if waves:
+                waves[-1][:, -240:] *= np.linspace(1, 0, min(240, waves[-1].shape[1]), dtype=np.float32)
         waves.append(wave)
         step(number + 1)
+    waves[-1][:, -240:] *= np.linspace(1, 0, min(240, waves[-1].shape[1]), dtype=np.float32)
     whole = np.concatenate(waves, axis=1)
     if sound is not None:
         whole = fit_sound(sound, whole.shape[1], rate)

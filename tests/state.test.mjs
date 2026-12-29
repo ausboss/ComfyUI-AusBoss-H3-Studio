@@ -158,3 +158,38 @@ test("the video can run as long as the song", () => {
   assert.ok(S.fitSong(full, 10) > 9);
   assert.equal(full.parts.length, 4);
 });
+
+test("typing in a box that is not read keeps the take", () => {
+  const project = { ...S.newProject(), song: { file: "a.wav", sing: true } };
+  const [first, second] = project.parts;
+  const typed = (part, change) => { part.pick = "abc"; S.editPart(project, part.id, change); return part.pick; };
+  assert.equal(typed(first, { sound: "Rain" }), "abc");
+  assert.equal(typed(first, { text: "Hi" }), "");
+  second.raw = "Mine.";
+  assert.equal(typed(second, { text: "Hi" }), "abc");
+  assert.equal(typed(second, { raw: "Other." }), "");
+  assert.equal(S.readAnywhere(project, ["music"]), false);
+  project.song.sing = false;
+  assert.equal(typed(first, { sound: "Wind" }), "");
+  assert.equal(S.readAnywhere(project, ["music"]), true);
+});
+
+test("a video put on a sound tile is there for its sound", () => {
+  assert.deepEqual([S.kindIn("voice", "video"), S.kindIn("song", "video"), S.kindIn("", "video"), S.kindIn("video", "video"), S.kindIn("voice", "image")], ["audio", "audio", "video", "video", "image"]);
+});
+
+test("lyrics keep their times in front of each line", () => {
+  const text = "[Verse]\nLamps are low\n[00:04.60] [0:12]Come on home\n";
+  const lines = S.readLyrics(text);
+  assert.deepEqual(lines, [{ time: null, words: "" }, { time: null, words: "Lamps are low" }, { time: 4.6, words: "Come on home" }, { time: null, words: "" }]);
+  assert.deepEqual([S.nextLine(lines), S.nextLine(lines, 1), S.nextLine(lines, 1, true), S.nextLine(lines, 2)], [1, 2, -1, -1]);
+  assert.equal(S.timeLine(text, 1, 62.449), "[Verse]\n[1:02.4] Lamps are low\n[00:04.60] [0:12]Come on home\n");
+  assert.equal(S.timeLine(text, 2, null).split("\n")[2], "Come on home");
+  assert.equal(S.stampOf(59.97), "[1:00.0]");
+});
+
+test("a line that is sung twice becomes two lines to tap", () => {
+  assert.equal(S.oneTimeEach("[0:12.5][1:05.0] Come on home\n[0:20] Snow"), "[0:12.5] Come on home\n[0:20] Snow\n[1:05.0] Come on home");
+  assert.equal(S.oneTimeEach("[Chorus]\n[0:20] Snow"), "[Chorus]\n[0:20] Snow");
+  assert.deepEqual(S.readLyrics("\ufeff[0:12,50] [Softly] Home\n[0:14] \u266a"), [{ time: 12.5, words: "Home" }, { time: 14, words: "" }]);
+});

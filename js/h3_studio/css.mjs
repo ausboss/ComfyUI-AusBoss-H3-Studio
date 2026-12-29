@@ -22,7 +22,7 @@ export function ensureStudioCss() {
 .ausboss-h3s-cap{display:flex;align-items:center;gap:8px;flex:none;color:${T.faint};font:600 10px/1 ${FONT_UI};letter-spacing:.1em;text-transform:uppercase}
 .ausboss-h3s-cap::after{content:"";flex:1;height:1px;background:${T.rule};order:1}
 .ausboss-h3s-cap>.ausboss-compact-action{order:2;text-transform:none;letter-spacing:0}
-.ausboss-h3s-stage{position:relative;flex:1 1 0;min-height:150px;max-height:calc((50cqw - 14px) / var(--h3s-shape,1.75));border-radius:${RADIUS_CONTROL}px;background:#000;overflow:hidden}
+.ausboss-h3s-stage{position:relative;flex:1000 1 0;min-height:150px;max-height:calc((50cqw - 14px) / var(--h3s-shape,1.75));border-radius:${RADIUS_CONTROL}px;background:#000;overflow:hidden}
 .ausboss-h3s-stage video,.ausboss-h3s-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .ausboss-h3s-stage:has(>.ausboss-h3s-empty:not([hidden])){background:${T.well};box-shadow:inset 0 0 0 1px ${T.rule}}
 .ausboss-h3s-empty{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;color:${T.label};white-space:pre-line}
@@ -62,8 +62,24 @@ export function ensureStudioCss() {
 .ausboss-h3s.dropping::after{content:"Drop it here";position:absolute;inset:4px;display:grid;place-items:center;border-radius:${RADIUS_CARD}px;outline:2px dashed ${T.brand};background:rgba(8,20,19,.8);color:${T.brandInk};font:600 16px/1 ${FONT_UI};z-index:9;pointer-events:none}
 .ausboss-h3s-set{display:inline-flex;align-items:center;gap:6px;color:${T.label};font-size:11px}
 .ausboss-h3s-set>.ausboss-scrub{height:24px}
-.ausboss-h3s-song{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1 0 100%}
-.ausboss-h3s.sung .ausboss-h3s-heard,.ausboss-h3s.sung .ausboss-h3s-hears:not(.seed){opacity:.45}
+.ausboss-h3s-song{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+/* What is left under the player goes to the words, so the panel has no empty corner. */
+.ausboss-h3s-words{flex:1 0 118px;min-height:0;display:flex;gap:12px}
+.ausboss-h3s-words>.ausboss-h3s-col{flex:1 1 0}
+.ausboss-h3s-words textarea{flex:1 1 0;min-height:44px;scrollbar-width:thin;scrollbar-color:${T.fillHover} transparent}
+.ausboss-h3s-words .ausboss-h3s-note{margin:0;flex:none}
+.ausboss-h3s-cap>select{order:2;height:20px}
+.ausboss-h3s-tap{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:6px}
+.ausboss-h3s-tap audio{flex:none;width:100%;height:28px}
+.ausboss-h3s-tap .ausboss-h3s-go{height:26px;flex:1}
+.ausboss-h3s-lines{flex:1 1 0;min-height:0;overflow-y:auto;position:relative;display:flex;flex-direction:column;scrollbar-width:thin;scrollbar-color:${T.fillHover} transparent}
+.ausboss-h3s-lines button{flex:none;display:flex;gap:8px;border:0;padding:4px 6px;border-radius:${RADIUS_XS}px;background:transparent;color:${T.inkSoft};font:12px/1.3 ${FONT_UI};text-align:left;cursor:pointer}
+.ausboss-h3s-lines button:hover{background:${T.fill}}
+.ausboss-h3s-lines button.on{background:${T.brandSoft};color:${T.brandInk};font-weight:600}
+.ausboss-h3s-lines span{width:40px;flex:none;color:${T.label};font-variant-numeric:tabular-nums}
+.ausboss-h3s.tapping .ausboss-h3s-stage~:not(.ausboss-h3s-words,.ausboss-h3s-strip),.ausboss-h3s.tapping .ausboss-h3s-words>:first-child{display:none}
+.ausboss-h3s-sung{margin-top:4px;color:${T.brandInk};font-size:11px}
+.ausboss-h3s-sung:empty{display:none}
 .ausboss-h3s-list{flex:1 1 0;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding-right:4px;scrollbar-width:thin;scrollbar-color:${T.fillHover} transparent}
 .ausboss-h3s-part{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px;padding:6px;border-radius:${RADIUS_CONTROL}px;background:rgba(255,255,255,.035);flex:none;border-left:3px solid ${T.switchOff}}
 .ausboss-h3s-part.ready{border-left-color:${T.brand}}
@@ -74,7 +90,7 @@ export function ensureStudioCss() {
 .ausboss-h3s-hears.seed .ausboss-h3s-field{flex:none;width:92px}
 .ausboss-h3s-hears{flex:1;min-width:0;display:flex;align-items:center;margin-top:3px;padding-left:8px;color:${T.label};font:600 11px/1 ${FONT_UI}}
 .ausboss-h3s-hears .ausboss-h3s-field{flex:1;width:0;height:22px;background:transparent;font-size:11px}
-.ausboss-h3s-under>.ausboss-compact-action{align-self:center;margin-top:3px;flex:none}
+.ausboss-h3s-under>.ausboss-compact-action{align-self:center;margin:3px 0 0 auto;flex:none}
 .ausboss-h3s-part.own .ausboss-h3s-tools+textarea,.ausboss-h3s-part.own .ausboss-h3s-hears:not(.seed){opacity:.45}
 .ausboss-h3s-raw{margin-top:5px}
 .ausboss-h3s-raw .ausboss-h3s-row{align-items:flex-start;flex-wrap:nowrap}
@@ -117,6 +133,9 @@ export function ensureStudioCss() {
   .ausboss-h3s-col{flex:none}
   .ausboss-h3s-stage{flex:none;height:220px;max-height:none}
   .ausboss-h3s-list{flex:none;overflow:visible}
+  .ausboss-h3s-words{flex:none;flex-wrap:wrap}
+  .ausboss-h3s-words>.ausboss-h3s-col{flex:1 1 300px;min-height:150px}
+  .ausboss-h3s-tap{min-height:220px}
 }
 `;
   document.head.append(style);

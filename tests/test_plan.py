@@ -9,6 +9,7 @@ from loader import load
 
 P = load("_studio_plan")
 W = load("_studio_prompt")
+L = load("_studio_lyrics")
 
 
 def studio(**words):
@@ -97,6 +98,12 @@ class Plan(unittest.TestCase):
             prompt = self.sung(text)
             self.assertEqual(names, "".join(n for n in "12" if f"lips of <Subject {n}> move" in prompt), text)
 
+    def test_h3_hears_whose_the_sung_words_are(self):
+        for text, start in (('@1 is singing "Come on home"', "<Subject 1> (S1) is singing, <d>"), ('@1 starts to sing "Come on home"', "<Subject 1> (S1) starts to sing, <d>"),
+                            ('@1 leans on the bar and sings "Come on home"', "<Subject 1> (S1) leans on"), ('@1 looks at @2 and sings "Come on home"', "<Subject 1> (S1) looks at <Subject 2> and")):
+            self.assertIn(start, self.sung(text), text)
+        self.assertIn("She (S1) is softly singing, <d>", self.sung('She is softly singing "Come on home"', "start", 1))
+
     def test_a_sung_line_in_plain_words(self):
         prompt = self.sung('She sings "Come on home" beside a sign that reads "OPEN"', "start", 1)
         self.assertIn('She (S1) sings, <d>[English] Come on home.</d> beside a sign that reads "OPEN"', prompt)
@@ -167,6 +174,20 @@ class Plan(unittest.TestCase):
         project.parts[0].text = "It waves."
         self.assertEqual(self.states(project), [(False, "changed"), (True, ""), (True, "")])
 
+    def test_low_memory_keeps_the_takes(self):
+        self.made(studio())
+        low = self.rows(studio(tiled=True))
+        self.assertTrue(all(row["ready"] for row in low))
+        # Turned on halfway, the parts made before it stay and the rest follow them.
+        half = studio(project="half", tiled=False)
+        half.parts[0].seed = 4
+        save(self.folder, self.rows(half)[0])
+        half.tiled = True
+        self.assertEqual([row["ready"] for row in self.made(half)], [True] * 3)
+        half.tiled = False
+        self.assertEqual([row["ready"] for row in self.rows(half)], [True] * 3)
+        self.assertEqual(self.states(studio(story="Else.", tiled=True))[0], (False, "changed"))
+
     def test_the_models_are_part_of_it(self):
         self.made(studio())
         self.assertEqual(self.states(studio(setup="another LoRA"))[0], (False, "changed"))
@@ -198,6 +219,66 @@ class Plan(unittest.TestCase):
         self.assertEqual(P.shape_of(studio(shape="own"), (1000, 1000))[0] % 32, 0)
         self.assertEqual(P.shape_of(studio(shape="own"), (1000, 1000)), (1024, 1024))
         self.assertEqual(P.shape_of(studio(shape="own")), (1344, 768))
+
+
+class Lyrics(unittest.TestCase):
+    words = "[ar: Somebody]\n[0:01.0] Lamps are low\n[Chorus]\n[00:04.60][0:12] Come on, come on home!\n[0:07]\nNo time here"
+
+    def test_reading(self):
+        self.assertEqual(L.read_lines(self.words), [(1.0, "Lamps are low"), (4.6, "Come on, come on home!"), (7.0, ""), (12.0, "Come on, come on home!"), (None, "No time here")])
+        self.assertEqual(L.read_lines("[00:01.50]<00:01.50>One <00:02.10>two"), [(1.5, "One two")])
+
+    def test_a_line_goes_to_the_part_it_is_mostly_sung_in(self):
+        self.assertEqual(L.lines_between(self.words, [0, 5.2, 10, 15]), [["Lamps are low"], ["Come on, come on home!"], ["Come on, come on home!"]])
+        self.assertEqual(L.lines_between("[0:01] Hey\n[0:30] Ho", [0, 5, 10]), [["Hey"], []])  # A break after it is not singing.
+
+    def project(self, **words):
+        song = {"file": "song.wav", "sing": True, "start": 1}
+        parts = [{"id": "aaaa", "text": "@1 sings softly. She sways."}, {"id": "bbbb", "text": "A close-up."}, {"id": "cccc", "text": '@1 sings "Mine"'}]
+        return studio(**{"mode": "refs", "song": song, "lyrics": self.words, "pictures": [{"file": "a.png", "job": "person"}], "parts": parts, **words})
+
+    def test_each_part_sings_its_own_lines(self):
+        project = self.project()
+        rows = P.plan(project, "/nowhere")
+        self.assertEqual([row["lyrics"] for row in rows], [["Lamps are low", "Come on, come on home!"], [], []])
+        self.assertIn("(S1) sings softly, <d>[English] Lamps are low, Come on, come on home!</d> She sways.", W.part_prompt(project, rows[0]))
+        self.assertIn("(S1) sings, <d>[English] Mine.</d>", W.part_prompt(project, rows[2]))
+        later = self.project(song={"file": "song.wav", "sing": True, "start": 6.5})
+        rows = P.plan(later, "/nowhere")
+        self.assertEqual(rows[1]["lyrics"], ["Come on, come on home!"])
+        self.assertIn("<Subject 1> (S1) sings the song, <d>[English] Come on, come on home!</d> A close-up.", W.part_prompt(later, rows[1]))
+
+    def test_only_the_parts_that_sing_a_line_hang_on_it(self):
+        keys = lambda project: [row["itself"] for row in P.plan(project, "/nowhere")]
+        same = lambda one, two: [a == b for a, b in zip(keys(one), keys(two))]
+        self.assertEqual(same(self.project(), self.project(lyrics=self.words.replace("low", "high"))), [False, True, True])
+        self.assertEqual(same(self.project(), self.project(language="Spanish")), [False, True, False])
+        self.assertEqual(keys(studio(lyrics=self.words, language="Spanish")), keys(studio()))  # Nobody sings or speaks.
+
+    def test_lyrics_as_people_paste_them(self):
+        self.assertEqual(L.read_lines("\ufeff[00:01.0000] [Softly] One\n[0:03,5] \u266a\n[Verse] Two"), [(1.0, "One"), (3.5, ""), (None, "Two")])
+        self.assertEqual(L.lines_between("[0:04] \u4f60\u662f\u6211\u751f\u547d\u4e2d\u6700\u7f8e\u7684\u5149", [0, 5, 10])[0], [])  # Ten signs last longer than one word.
+        self.assertEqual(W.with_lines("@1 sings on stage,", ["Say \u201chome\u201d", '""']), '@1 sings on stage, "Say home"')
+        long = " ".join(["la"] * 16)
+        project = self.project(lyrics=f"[0:03] {long}\n[0:15.5] end", song={"file": "song.wav", "sing": True, "start": 0}, parts=[{"id": f"par{n}", "text": "@1 sings"} for n in range(3)])
+        self.assertEqual([len(row["lyrics"]) for row in P.plan(project, "/nowhere")], [0, 1, 0])  # Longer than a part, and still in one.
+
+    def test_the_words_belong_to_who_sings_them(self):
+        self.assertIn("a neon sign", W.with_lines("@1 sings with her eyes closed on the stage under a neon sign.", ["Home"]).partition('"Home"')[2])
+        self.assertEqual(W.with_lines("A singing bird flies by. @1 smiles and sings.", ["Home"]), 'A singing bird flies by. @1 smiles and sings, "Home".')
+        self.assertTrue(W.sung_words('A humming fan spins while she sings "Come on home"').startswith("A humming fan spins while she (S1) sings, <d>"))
+        self.assertTrue(W.sung_words('She is starting to sing "Come on home"').startswith("She (S1) is starting to sing, <d>"))
+        two = self.project(lyrics="", pictures=[{"file": "a.png", "job": "person"}, {"file": "b.png", "job": "person"}], parts=[{"id": "aaaa", "text": '@1 sings "Line one." @2 turns around, smiles, and starts to sing "Line two."'}])
+        prompt = W.part_prompt(two, P.plan(two, "/nowhere")[0])
+        self.assertIn("<Subject 2> (S2) turns around", prompt)
+
+    def test_a_named_first_picture_brings_nobody_else(self):
+        project = studio(mode="refs", pictures=[{"file": "a.png", "job": "start on it"}, {"file": "b.png", "job": "person"}], parts=[{"id": f"par{n}", "text": text} for n, text in enumerate(("A cafe.", "@1 walks in.", "@2 waves."))])
+        self.assertEqual(list(P.part_pictures(project, 1)), [1])
+
+    def test_language(self):
+        project = self.project(song=None, language="Spanish", parts=[{"id": "aaaa", "text": '@1 says "Hola."'}])
+        self.assertIn("<d>[Spanish] Hola.</d>", W.part_prompt(project, P.plan(project, "/nowhere")[0]))
 
 
 class Prompt(unittest.TestCase):
@@ -243,6 +324,26 @@ class Prompt(unittest.TestCase):
         self.assertIn("<Picture 9>", prompt)
         self.assertNotIn("@", prompt)
 
+    def test_any_number_of_people(self):
+        for count in range(1, 10):
+            for video in (None, {"file": "v.mp4", "job": "swap the person"}):
+                pictures = [{"file": f"{n}.png", "job": "person"} for n in range(count)]
+                words = " and ".join(f"@{n + 1}" for n in range(count)) + " wave."
+                project = studio(mode="refs", story="", video=video, pictures=pictures, parts=[{"id": "aaaa", "text": "" if video else words}])
+                self.assertIn(f"<Subject {count}>", self.prompts(project)[0])
+
+    def test_the_picture_it_starts_on_can_be_named_later(self):
+        project = studio(mode="refs", story="@1 in a street.", pictures=[{"file": "a.png", "job": "start on it"}, {"file": "b.png", "job": "end on it"}],
+                         parts=[{"id": "aaaa", "text": "@1 waves."}, {"id": "bbbb", "text": "@1 runs."}, {"id": "cccc", "text": "@1 stops."}])
+        self.assertEqual([[one["job"] for one in P.part_pictures(project, index).values()] for index in range(3)], [["start on it"], ["person"], ["person", "end on it"]])
+        self.assertIn("<Subject 1> runs", self.prompts(project)[1])
+
+    def test_words_on_a_sign_bring_no_voice(self):
+        for text, brings in (('@1 walks past a sign that reads "OPEN".', False), ('@1 says "Hello."', True), ('@1 waves. "Hello," she says.', True)):
+            project = studio(mode="refs", story="A street.", voice={"file": "v.wav"}, pictures=[{"file": "a.png", "job": "person"}], parts=[{"id": "aaaa", "text": text}])
+            self.assertEqual(P.speaks(project, project.parts[0]), brings, text)
+            self.assertEqual("<Audio 1>" in self.prompts(project)[0], brings, text)
+
     def test_a_part_only_gets_the_pictures_it_uses(self):
         jobs = ("person", "place", "thing", "end on it")
         project = studio(mode="refs", story="", pictures=[{"file": f"{n}.png", "job": job} for n, job in enumerate(jobs)], parts=[
@@ -279,7 +380,7 @@ class Prompt(unittest.TestCase):
 
     def test_a_spoken_line_in_its_own_prompt_brings_the_voice(self):
         voice = {"file": "v.wav"}
-        for raw, brings in (('She says: "Hi."', True), ("She waves.", False)):
+        for raw, brings in (('She says: "Hi."', True), ("She waves.", False), ("<Subject 1> (S1) says, <d>[English] Hi.</d>", True), ('A sign reads "OPEN".', False)):
             project = studio(mode="refs", voice=voice, pictures=[{"file": "a.png", "job": "person"}],
                              parts=[{"id": "aaaa", "text": '@1 says "Hello."', "raw": raw}])
             self.assertEqual(P.speaks(project, project.parts[0]), brings)

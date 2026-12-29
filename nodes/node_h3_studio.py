@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import random
@@ -80,10 +81,21 @@ def song_length(studio):
 
 
 def song_problem(studio, rows):
-    """Says which part comes after the end of the song they sing, before anything is made."""
+    """Says what is wrong with where the song starts, or which part comes after its end, before anything is made."""
+    try:
+        whole = sound_seconds(studio.song["file"]) if studio.song else 0.0
+    except (ValueError, OSError):
+        whole = 0.0
+    if whole and studio.song["start"] >= whole - 0.5:
+        return f"Song from is past the end of your song, which runs {whole:.0f} seconds. Pick an earlier second."
     length = song_length(studio) if sung_song(studio) else 0.0
     late = next((row for row in rows if length and row["song"] and row["at"] / FPS >= length - 0.5), None)
     return f"Your song ends before part {late['index'] + 1}. Take that part out, or turn Sings off on it." if late else ""
+
+
+def whole_steps(seconds):
+    """Seconds filled up to whole steps of H3's own sound. With part of a step left over, H3 hears it a few ms late."""
+    return math.ceil(round(seconds * SOUND_STEPS, 6)) / SOUND_STEPS
 
 
 def needed_inputs(studio, rows):
@@ -237,10 +249,10 @@ class Run:
 
         images, sound = self.start_of(row) if end is None else (None, None)
         # The clip's own sound for the whole part, so the mouths follow it.
-        along = read_sound(media_path(video["file"]), clip_from, row["frames"] / FPS) if reads and video["keep_sound"] else None
+        along = read_sound(media_path(video["file"]), clip_from, whole_steps(row["frames"] / FPS)) if reads and video["keep_sound"] else None
         if sings_in(studio, row["part"]):
             # H3 hears the part of the song that plays here, the carried seconds included.
-            along = song_for(studio.song, (row["at"] - row["carry"]) / FPS, row["frames"] / FPS)
+            along = song_for(studio.song, (row["at"] - row["carry"]) / FPS, whole_steps(row["frames"] / FPS))
         quiet = sung_song(studio) is not None and along is None  # Nobody sings here, so the singing before it is not carried on.
         sound = along or (None if quiet else sound)
         if end is not None:
@@ -320,23 +332,30 @@ class Run:
 
 
 def join_record(studio, rows, prefix):
-    """Where the join of these takes, with this sound and name, is written down."""
+    """(where the join of these takes is written down, a mark for exactly these takes with this sound and name)."""
     video, song = used_video(studio), studio.song
     mark = digest([
         [row["key"] for row in rows], [media_mark(song["file"]), song["start"], song["level"]] if song else None,
-        bool(video and video["keep_sound"]), *(["sung"] if sung_song(studio) else []), "" if len(rows) < len(studio.parts) and not studio.save else prefix,
+        bool(video and video["keep_sound"]), *(["sung"] if sung_song(studio) else []), "" if part_only(studio, rows) else prefix,
     ])
-    return project_folder(studio) / f"joined_{mark}.json"
+    # The video up to a part is one file that every new take of it replaces.
+    return project_folder(studio) / (f"up_to_part_{len(rows)}.json" if part_only(studio, rows) else f"joined_{mark}.json"), mark
 
 
-def joined_before(record):
+def part_only(studio, rows):
+    """Whether this is the video up to a part on the way to the finished one."""
+    return len(rows) < len(studio.parts) and not studio.save
+
+
+def joined_before(record, mark):
     """The video a join was saved as, or an empty string when there is none any more."""
     import folder_paths
 
     output = os.path.realpath(folder_paths.get_output_directory())
     try:
-        path = os.path.realpath(os.path.join(output, json.loads(record.read_text(encoding="utf-8"))["file"]))
-        return path if os.path.commonpath([output, path]) == output and os.path.isfile(path) else ""
+        saved = json.loads(record.read_text(encoding="utf-8"))
+        path = os.path.realpath(os.path.join(output, saved["file"]))
+        return path if saved.get("mark", mark) == mark and os.path.commonpath([output, path]) == output and os.path.isfile(path) else ""
     except (OSError, ValueError, KeyError, TypeError):
         return ""
 
@@ -347,14 +366,14 @@ def joined(run, rows, prefix, notes):
 
     studio, folder = run.studio, run.folder
     video, song = used_video(studio), studio.song
-    part_only = len(rows) < len(run.rows) and not studio.save
-    record = join_record(studio, rows, prefix)
-    path = joined_before(record)
+    record, mark = join_record(studio, rows, prefix)
+    path = joined_before(record, mark)
     if path:
         return path
     output = os.path.realpath(folder_paths.get_output_directory())
     width, height, frames = rows[0]["width"], rows[0]["height"], sum(row["length"] for row in rows)
-    if part_only:
+    if part_only(studio, rows):
+        record.unlink(missing_ok=True)  # What it says is not true from here on.
         path = str(folder / f"up_to_part_{len(rows)}.mp4")
     else:
         place, name, counter, _, _ = folder_paths.get_save_image_path(prefix, output, width, height)
@@ -374,8 +393,9 @@ def joined(run, rows, prefix, notes):
     for take, row in zip(takes, rows):
         if row["jumps"]:  # A kept take that was made for another part before it.
             take.pop("lead")
+        take["runs_on"] = row["carry"] == CARRY and row["follows"] and not row["jumps"]
     join_takes(path, takes, width, height, sound, under, notes, fade)
-    record.write_text(json.dumps({"file": os.path.relpath(path, output)}), encoding="utf-8")
+    record.write_text(json.dumps({"file": os.path.relpath(path, output), "mark": mark}), encoding="utf-8")
     return path
 
 
@@ -511,6 +531,16 @@ def prompt_of(studio, row):
     return part_prompt(studio, row)
 
 
+def written_for(studio, row):
+    """What the studio would write for a part. A part with its own prompt does not need it, so there it can be nothing."""
+    try:
+        return written_prompt(studio, row)
+    except ValueError:
+        if row["part"].raw:
+            return ""
+        raise
+
+
 def plan_report(text, prefix="h3_studio"):
     """What the panel shows about a project before it runs."""
     studio = read_studio(text)
@@ -529,18 +559,20 @@ def plan_report(text, prefix="h3_studio"):
             {
                 "id": row["id"], "at": round(row["at"] / FPS, 3), "seconds": round(row["length"] / FPS, 3), "ready": row["ready"],
                 "why": row["why"], "carry": round(row["carry"] / FPS, 2), "key": row["key"], "kept": row["kept"], "jumps": row["jumps"], "takes": takes,
+                "lyrics": row["lyrics"],
                 # The number behind what is on screen: the kept take's own, or the one the next take is made with.
                 "seed": next((take["seed"] for take in takes if row["kept"] and take["key"] == row["key"]), row["seed"]),
             }
         )
     try:
-        prompts, written = [prompt_of(studio, row) for row in rows], [written_prompt(studio, row) for row in rows]
+        prompts, written = [prompt_of(studio, row) for row in rows], [written_for(studio, row) for row in rows]
         problem = problem_in(studio) or song_problem(studio, rows)
     except ValueError as error:
         prompts, written, problem = [], [], problem_in(studio) or str(error)
     left = minutes_left(rows)
+    path = joined_before(*join_record(studio, rows, prefix)) if rows and all(row["ready"] for row in rows) else ""
     return {
-        "joined": bool(rows) and all(row["ready"] for row in rows) and bool(joined_before(join_record(studio, rows, prefix))),
+        "joined": file_of(path) if path else None,  # The finished video of the takes on screen.
         "parts": parts, "folder": f"{FOLDER}/{studio.project or 'unsaved'}", "prompts": prompts, "written": written, "problem": problem,
         "width": rows[0]["width"] if rows else 0, "height": rows[0]["height"] if rows else 0,
         "seconds": round(sum(row["length"] for row in rows) / FPS, 3), "minutes": None if left is None else round(left, 1),
