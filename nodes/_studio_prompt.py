@@ -95,6 +95,13 @@ def sung_script(text, people):
     return take_lyrics(text, keep)[0], lyrics, singers
 
 
+def at_once(body, text):
+    """The scene without the seconds the writer gives each sentence, unless the line has times of its own."""
+    if re.search(r"\d\s*(?:s|sec|seconds)\b|\d:\d\d", text):
+        return body
+    return re.sub(r"(?<!\] )At \d\d:\d\d\.\d+, (.)", lambda match: match.group(1).upper(), body)
+
+
 def put_song(prompt, text, lyrics, singers, silent):
     """The prompt with its sung lines in place, and whose lips move. singers and silent are H3's names for the people."""
     head, mark, body = prompt.partition("detailed_description:")
@@ -102,8 +109,7 @@ def put_song(prompt, text, lyrics, singers, silent):
     if singers:
         head = head.replace("\n\nretention_analysis:", f" {' and '.join(singers)} {'sing' if singers[1:] else 'sings'} the song.\n\nretention_analysis:", 1)
     body, tail, rest = body.partition("\n\noverall_soundscape:")
-    if not re.search(r"\d\s*(?:s|sec|seconds)\b|\d:\d\d", text):  # The song starts at once, so nothing waits its turn.
-        body = re.sub(r"(?<!\] )At \d\d:\d\d\.\d+, (.)", lambda match: match.group(1).upper(), body)
+    body = at_once(body, text)  # The song starts at once, so nothing waits its turn.
     if lyrics:  # H3 wants to know whose the sung words are.
         voices = []
 
@@ -184,8 +190,8 @@ def reference_prompt(studio, row, voice=False):
         video=job,
         clip_sound=bool(video and video["keep_sound"] and job in (SWAP, EDIT)),
     )
-    if singers is None:
-        return prompt
+    if singers is None:  # Between sung parts, an empty room would hold up the song.
+        return at_once(prompt, text) if sung_song(studio) else prompt
     names = Cast(number_pictures(jobs, job), job).subjects
     return put_song(prompt, text, lyrics, [names[number] for number in singers], [names[number] for number in people if number not in singers])
 

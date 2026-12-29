@@ -62,6 +62,14 @@ class Plan(unittest.TestCase):
         self.assertNotIn("sings", W.part_prompt(project, second))
         self.assertTrue(studio(parts=parts).parts[0].sings)
 
+    def test_a_part_without_singing_shows_its_people_at_once(self):
+        pictures = [{"file": "a.png", "job": "person"}]
+        text = "A wooden table. @1 sits alone and listens. She smiles."
+        for sing, times in ((False, True), (True, False)):
+            parts = [{"id": "aaaa", "text": text, "sings": False}]
+            project = studio(mode="refs", story="A tavern at night.", song={"file": "song.wav", "sing": sing}, pictures=pictures, parts=parts)
+            self.assertEqual(times, "At 00:0" in W.part_prompt(project, self.rows(project)[0]))
+
     def test_a_kept_take_only_fits_its_own_stretch_of_the_song(self):
         song = {"file": "song.wav", "sing": True}
         row = self.rows(studio(song=song))[1]
