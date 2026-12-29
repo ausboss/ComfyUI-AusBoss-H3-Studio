@@ -124,9 +124,8 @@ def sung_script(text, people, language="English"):
 
 def at_once(body, text):
     """The scene without the seconds the writer gives each sentence, unless the line has times of its own."""
-    if re.search(r"\d\s*(?:s|sec|seconds)\b|\d:\d\d", text):
-        return body
-    return re.sub(r"(?<!\] )At \d\d:\d\d\.\d+, (.)", lambda match: match.group(1).upper(), body)
+    timed = re.search(r"\d\s*(?:s|sec|seconds)\b|\d:\d\d", text)
+    return re.sub(r"(?<!\] )At %s, (.)" % (r"00:00\.0+" if timed else r"\d\d:\d\d\.\d+"), lambda match: match.group(1).upper(), body)
 
 
 def put_song(prompt, text, lyrics, singers, silent):
@@ -218,6 +217,12 @@ def reference_prompt(studio, row, voice=False):
     if people and "@" in script and f"@{people[0]}" not in script:
         script = script.replace("\n", f" @{people[0]} is in the shot.\n", 1) if "\n" in script else f"{sentence(script)} @{people[0]} is in the shot."
     jobs = {number: picture["job"] for number, picture in pictures.items()}
+    unnamed = [number for number, job_ in jobs.items() if job_ in ("person", "character sheet", "thing", "outfit") and f"@{number}" not in script]
+    if unnamed and ("@" in script or any(jobs[number] in ("thing", "outfit") for number in unnamed)):  # Nobody has to type a name.
+        worn = [number for number in unnamed if jobs[number] == "outfit" and people]
+        there = " and ".join(f"@{number}" for number in unnamed if number not in worn)
+        first = [f"{there} {'are' if ' and ' in there else 'is'} in the shot."] if there else []
+        script = " ".join([*first, *(f"@{people[0]} wears @{number}." for number in worn), script])
     prompt = write_prompt(
         script,
         seconds=row["frames"] / FPS,
@@ -228,8 +233,9 @@ def reference_prompt(studio, row, voice=False):
         video=job,
         clip_sound=bool(video and video["keep_sound"] and job in (SWAP, EDIT)),
     )
-    if singers is None:  # Between sung parts, an empty room would hold up the song.
-        return at_once(prompt, text) if sung_song(studio) else prompt
+    if singers is None:  # H3 only wants a time where the picture cuts, or where the line has times of its own.
+        head, mark, body = prompt.partition("detailed_description:")
+        return head + mark + at_once(body, text)
     names = Cast(number_pictures(jobs, job), job).subjects
     return put_song(prompt, text, lyrics, [names[number] for number in singers], [names[number] for number in people if number not in singers])
 

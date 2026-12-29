@@ -4,7 +4,7 @@
 export const MODES = [
   { value: "words", label: "Words", hint: "Only your words. H3 makes up who and what is in it." },
   { value: "start", label: "Start picture", hint: "The video opens on your picture. A second picture can be where it ends." },
-  { value: "refs", label: "References", hint: "Up to 9 pictures, each with a job: a person, a place, an outfit, a thing. Name them in your words as @1, @2." },
+  { value: "refs", label: "References", hint: "Up to 9 pictures, each with a job: a person, a place, an outfit, a thing. Just write what happens. Type @1 or @2 only to say who does what." },
 ];
 export const SHAPES = [
   { value: "wide", label: "Wide", hint: "16:9" },

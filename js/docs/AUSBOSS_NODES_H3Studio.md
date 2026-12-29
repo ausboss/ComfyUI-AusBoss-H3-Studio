@@ -40,12 +40,25 @@ Do you already have a list like `0-5s she wakes up`, `5-10s she runs`? Paste it 
 
 - **Words**: H3 makes up everything from your text.
 - **Start picture**: the video opens on your picture. A second picture is where it ends.
-- **References**: up to 9 pictures, each with a job (a person, a place, an outfit, a thing, a style). Name them in your
-  lines: *@1 hands @3 to @2*. A part only shows H3 the pictures it names. This way can also copy the moves of a video, swap
-  the person in it, or copy a voice.
+- **References**: up to 9 pictures, each with a job (a person, a place, an outfit, a thing, a style). Just write what
+  happens. This way can also copy the moves of a video, swap the person in it, or copy a voice.
 
 **Keep going from a video** starts the first part on the end of a clip you have. **Song** plays your song under the
 finished video, or has the people in it sing it.
+
+## Do I need @1 and @2?
+
+No. Write *she walks in and sits down*, and every picture you added is used in every part.
+
+The names help when H3 could mix people up. `@1` is your first picture, `@2` the second:
+
+- **To say who does what:** *@1 hands the cup to @2*.
+- **To leave somebody out of a part.** Once you use a name anywhere, a part only shows the pictures it names. A place or a
+  style nobody names still counts for every part.
+
+Click the **@1** on a picture to type it for you.
+
+You do not have to ask H3 to keep the face, the hair or the clothes of a picture. The node already does that.
 
 ## Make them sing your song
 
@@ -104,7 +117,7 @@ Press **Prompt** on a part to see what H3 really gets for it, word for word. Cha
 - Seconds in a prompt can start early. A part that carries on first replays the end of the part before it, and that
   counts: the line under the box says where your part begins.
 - The arrows show the prompt each older take was made with.
-- In **References**, the pictures a part shows H3 are still the ones named in its line with @1, @2. The first of them is
+- In **References**, the pictures a part shows H3 are still picked by its line, not by your prompt. The first of them is
   `<Picture 1>` in the prompt.
 
 ## Let a text model write the lines
