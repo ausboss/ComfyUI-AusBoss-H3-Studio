@@ -50,6 +50,10 @@ export function ensureStudioCss() {
 .ausboss-h3s select:hover{background-color:${T.fillHover}}
 .ausboss-h3s select option{background:${T.fill};color:${T.ink}}
 .ausboss-h3s-tiles{display:flex;gap:8px;flex-wrap:wrap;flex:none}
+.ausboss-h3s-added{display:flex;align-items:center;gap:8px;flex:none;color:${T.label};font-size:11px}
+.ausboss-h3s-added[hidden]{display:none}
+.ausboss-h3s-added>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ausboss-h3s-added>.ausboss-compact-action{flex:none}
 .ausboss-h3s-tile{position:relative;width:75px;display:flex;flex-direction:column;gap:4px}
 .ausboss-h3s-tile select{width:100%}
 .ausboss-h3s-face{position:relative;height:66px;border:0;padding:0;border-radius:${RADIUS_CONTROL}px;background:${T.fill};color:${T.label};overflow:hidden;cursor:pointer;font:600 11px/1.25 ${FONT_UI};display:grid;place-items:center;text-align:center}

@@ -397,7 +397,12 @@ class Studio {
     this.tiles = el("div", "ausboss-h3s-tiles");
     this.mediaSettings = el("div", "ausboss-h3s-row");
     this.mediaCap = el("div", "ausboss-h3s-cap");
-    left.append(this.stage, this.strip, this.mediaCap, this.tiles, this.mediaSettings);
+    this.added = el("div", "ausboss-h3s-added");
+    this.addedWords = el("span");
+    const see = compactAction("See prompt", "Shows the exact prompt H3 gets. You can change it.");
+    see.addEventListener("click", () => this.seePrompt());
+    this.added.append(this.addedWords, see);
+    left.append(this.stage, this.strip, this.mediaCap, this.tiles, this.added, this.mediaSettings);
 
     const storyCap = el("div", "ausboss-h3s-cap", "The whole video");
     this.writeButton = compactAction("Write the parts", "A small text model writes a line for each part from this idea. You read them before anything changes.");
@@ -906,6 +911,21 @@ class Studio {
     return { box, area, back, clock };
   }
 
+  // Opens the prompt of the part on screen, or of the first one.
+  seePrompt() {
+    const part = this.project.parts.find((one) => one.id === this.shown) ?? this.project.parts[0];
+    if (!part) return;
+    this.open.add(part.id);
+    this.drawPlan();
+    this.rows.get(part.id)?.raw.box.scrollIntoView?.({ block: "nearest" });
+  }
+
+  drawAdded() {
+    const words = S.addedWords(this.project);
+    this.added.hidden = !words;
+    this.addedWords.textContent = this.addedWords.title = words;
+  }
+
   writtenFor(id) {
     return this.plan?.written?.[this.plan.parts.findIndex((part) => part.id === id)] ?? "";
   }
@@ -949,6 +969,7 @@ class Studio {
 
   // Everything that follows from the server's answer and from a run.
   drawPlan() {
+    this.drawAdded();
     let at = 0;
     const sung = Boolean(this.project.song?.sing);
     this.project.parts.forEach((part, index) => {
