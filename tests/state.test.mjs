@@ -193,3 +193,14 @@ test("a line that is sung twice becomes two lines to tap", () => {
   assert.equal(S.oneTimeEach("[Chorus]\n[0:20] Snow"), "[Chorus]\n[0:20] Snow");
   assert.deepEqual(S.readLyrics("\ufeff[0:12,50] [Softly] Home\n[0:14] \u266a"), [{ time: 12.5, words: "Home" }, { time: 14, words: "" }]);
 });
+
+test("the line under the pictures says what is added, and only when it is", () => {
+  const project = S.newProject();
+  Object.assign(project, { mode: "refs", pictures: [{ file: "a.png", job: "person" }, { file: "b.png", job: "person" }] });
+  assert.equal(S.addedWords(project), "Added for you: @1, @2 same face, hair and clothes");
+  project.pictures[1].job = "outfit"; // The person changes clothes then.
+  assert.equal(S.addedWords(project), "Added for you: @1 same face and hair");
+  for (const change of [{ mode: "words" }, { look: "anime" }, { video: { file: "a.mp4", job: "copy its moves" } }, { pictures: [] }, { parts: [{ raw: "My own" }] }]) {
+    assert.equal(S.addedWords({ ...project, ...change }), "", JSON.stringify(change));
+  }
+});

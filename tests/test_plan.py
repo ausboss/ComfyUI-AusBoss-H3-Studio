@@ -45,6 +45,19 @@ class Plan(unittest.TestCase):
     def states(self, project):
         return [(row["ready"], row["why"]) for row in self.rows(project)]
 
+    def test_the_line_under_the_pictures_says_what_the_prompt_says(self):
+        shown = (Path(__file__).parents[1] / "js/h3_studio/state.mjs").read_text(encoding="utf-8")
+        said = dict(re.findall(r'^  "?([a-z ]+)"?: "(.+)",$', shown.split("export const ADDED = {")[1].split("};")[0], re.M))
+        self.assertEqual({"person", "character sheet", "place", "thing"}, set(said))
+        part = [{"id": "aaaa", "text": "@1 waves."}]
+        for job, kept in said.items():
+            project = studio(mode="refs", story="", pictures=[{"file": "1.png", "job": job}], parts=part)
+            self.assertIn(f"with the same {kept}.", W.part_prompt(project, self.rows(project)[0]))
+        dressed = re.search(r'export const DRESSED = "(.+)"', shown)[1]
+        project = studio(mode="refs", story="", pictures=[{"file": "1.png", "job": "person"}, {"file": "2.png", "job": "outfit"}],
+                         parts=[{"id": "aaaa", "text": "@1 wears @2."}])
+        self.assertIn(f"with the same {dressed}.", W.part_prompt(project, self.rows(project)[0]))
+
     def test_a_song_they_sing_belongs_to_the_part_it_plays_in(self):
         song = {"file": "song.wav", "start": 4}
         under, sung, later = (self.rows(studio(song={**song, **more})) for more in ({}, {"sing": True}, {"sing": True, "start": 9}))

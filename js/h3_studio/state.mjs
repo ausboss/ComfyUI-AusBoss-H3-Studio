@@ -332,3 +332,26 @@ export function viewQuery(name) {
 }
 
 export const fileLabel = (name) => String(name).split("/").pop().replace(/\s\[(input|output|temp)\]$/, "");
+
+// What the prompt says about each picture without anyone typing it, in short. JOB_WORDS in nodes/_h3_cast_helpers.py
+// holds the full words; tests/test_plan.py checks that both say the same. A video or a look has words of its own.
+export const ADDED = {
+  person: "face, hair and clothes",
+  "character sheet": "face, build, clothes and colours",
+  place: "layout, light and colours",
+  thing: "shape, colours and lettering",
+};
+export const DRESSED = "face and hair";
+
+export function addedWords(project) {
+  if (project.mode !== "refs" || project.video || project.look || project.parts.every((part) => part.raw.trim())) return "";
+  const jobs = project.pictures.map((picture) => picture.job);
+  const dressed = jobs.includes("outfit") ? jobs.indexOf("person") : -1;
+  const said = new Map();
+  jobs.forEach((job, index) => {
+    const kept = index === dressed ? DRESSED : ADDED[job];
+    if (kept) said.set(kept, [...(said.get(kept) ?? []), `@${index + 1}`]);
+  });
+  const list = [...said].map(([kept, names]) => `${names.join(", ")} same ${kept}`);
+  return list.length ? `Added for you: ${list.join(" \u00b7 ")}` : "";
+}
