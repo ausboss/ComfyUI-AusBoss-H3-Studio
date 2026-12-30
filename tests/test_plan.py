@@ -52,11 +52,17 @@ class Plan(unittest.TestCase):
         part = [{"id": "aaaa", "text": "@1 waves."}]
         for job, kept in said.items():
             project = studio(mode="refs", story="", pictures=[{"file": "1.png", "job": job}], parts=part)
-            self.assertIn(f"with the same {kept}.", W.part_prompt(project, self.rows(project)[0]))
+            self.assertRegex(W.part_prompt(project, self.rows(project)[0]), f"with the same {kept}[.,]")
         dressed = re.search(r'export const DRESSED = "(.+)"', shown)[1]
         project = studio(mode="refs", story="", pictures=[{"file": "1.png", "job": "person"}, {"file": "2.png", "job": "outfit"}],
                          parts=[{"id": "aaaa", "text": "@1 wears @2."}])
         self.assertIn(f"with the same {dressed}.", W.part_prompt(project, self.rows(project)[0]))
+
+    def test_what_you_type_beats_what_the_picture_shows(self):
+        project = studio(mode="refs", story="", pictures=[{"file": "1.png", "job": "person"}], parts=[{"id": "aaaa", "text": "@1 wears no gloves."}])
+        prompt = W.part_prompt(project, self.rows(project)[0])
+        self.assertIn("the same face, hair and clothes, except where the script changes them.", prompt)
+        self.assertIn("the face, hair and clothes are retained, except where the script changes them.", prompt)
 
     def test_a_song_they_sing_belongs_to_the_part_it_plays_in(self):
         song = {"file": "song.wav", "start": 4}

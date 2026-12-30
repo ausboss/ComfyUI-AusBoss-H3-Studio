@@ -110,8 +110,8 @@ other seconds of the song.
 ## Change the exact prompt
 
 In **References**, a line under your pictures says what is added to the prompt for you, such as *@1 same face, hair and
-clothes*. You don't have to type that. If your line asks for something else, such as a red dress, H3 usually follows your
-line. **See prompt** beside it opens the full prompt.
+clothes*. You don't have to type that. If your line asks for something else, such as a red dress or no gloves, the
+prompt tells H3 to follow your line. **See prompt** beside it opens the full prompt.
 
 Press **Prompt** on a part to see what H3 really gets for it, word for word. Change it if you want more control:
 

@@ -44,8 +44,8 @@ DRESS_THE_VIDEO_PERSON = 'To put this on the person in your video, pick the vide
 # (what the label is, how it is kept). {picture} is H3's number for the picture.
 JOB_WORDS = {
     PERSON: (
-        "{subject} is the person in {picture}, with the same face, hair and clothes.",
-        "fully_preserved - the face, hair and clothes are retained.",
+        "{subject} is the person in {picture}, with the same face, hair and clothes, except where the script changes them.",
+        "fully_preserved - the face, hair and clothes are retained, except where the script changes them.",
     ),
     SHEET: (
         "{subject} is the single character shown in the views of {picture}, with the same face, build, clothes and colours.",
