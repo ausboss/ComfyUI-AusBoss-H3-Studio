@@ -111,8 +111,6 @@ NAMED = {PLACE: "the place", OUTFIT: "the outfit", THING: "the thing"}  # What @
 
 WORDS_A_SECOND = 3  # How fast H3 speaks.
 HOLD = f"{MAIN} holds still"  # What fills the time before a first moment set later.
-KEEP_LOOK = "The target video keeps the look, the light and the colours of {picture}."
-KEEP_COLOURS = "The target video keeps the colours and the film grain of {picture}."
 OWN_COLOURS = "Each place keeps its own light and colours."
 ONE_SHOT = "One continuous shot with no cuts."
 EVERY_PLACE = "Every shot is a new place."
@@ -925,9 +923,8 @@ def script_parts(script, seconds, camera="", look="", sound="", say=None, cast=N
     if not style and len(cast.of(PLACE)) > 1:
         style = OWN_COLOURS
     elif not style and not (first and first.job == THING):
-        # A picture of a person or an outfit says who or what it is, not what colours and light the scene has.
-        words = KEEP_LOOK if cast.opens else KEEP_COLOURS if cast.of(PLACE) else ""
-        style = VIDEO_LOOKS.get(cast.video) or words.format(picture=picture_label((cast.opens or first).picture if first else 1))
+        # A picture says who or what is in it. The light and the colours come from the script.
+        style = VIDEO_LOOKS.get(cast.video, "")
     takes = [EVERY_PLACE] if new_places else []
     if last == 1 and (len(script.moments) > 1 or cast.moves or script.one_take):
         takes = [ONE_SHOT]
