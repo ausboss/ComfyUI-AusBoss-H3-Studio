@@ -58,17 +58,16 @@ class Plan(unittest.TestCase):
                          parts=[{"id": "aaaa", "text": "@1 wears @2."}])
         self.assertIn(f"with the same {dressed}.", W.part_prompt(project, self.rows(project)[0]))
 
-    def test_only_a_picture_of_the_scene_sets_its_colours(self):
+    def test_no_picture_sets_the_colours(self):
         def described(*jobs):
             project = studio(mode="refs", story="", pictures=[{"file": f"{n}.png", "job": job} for n, job in enumerate(jobs)],
                              parts=[{"id": "aaaa", "text": "She walks along a sunny beach."}])
             return W.part_prompt(project, self.rows(project)[0]).split("detailed_description:\n")[1].split("\n\n")[0]
 
-        for job in ("person", "character sheet", "outfit", "thing"):
+        for job in ("person", "character sheet", "outfit", "thing", "place", "start on it"):
             self.assertNotIn("keeps the", described(job), job)
         self.assertTrue(described("person").startswith("[Shot 1] "))
-        self.assertIn("keeps the colours and the film grain of <Picture 2>.", described("person", "place"))
-        self.assertIn("keeps the look, the light and the colours of <Picture 2>.", described("person", "start on it"))
+        self.assertNotIn("keeps the", described("person", "place"))
 
     def test_what_you_type_beats_what_the_picture_shows(self):
         project = studio(mode="refs", story="", pictures=[{"file": "1.png", "job": "person"}], parts=[{"id": "aaaa", "text": "@1 wears no gloves."}])
