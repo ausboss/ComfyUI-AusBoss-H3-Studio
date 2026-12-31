@@ -13,8 +13,8 @@ export const SHAPES = [
   { value: "own", label: "As picture", hint: "The shape of your first picture or your video" },
 ];
 export const SIZES = [
-  { value: "draft", label: "Draft", hint: "Small and quick, to test your lines. Full makes new takes, not a bigger copy of these." },
-  { value: "full", label: "Full", hint: "The size H3 is best at, about 1 megapixel" },
+  { value: "draft", label: "Small", hint: "Quicker, with less detail. 832 × 480 for a wide video. Pick a size before you start: changing it makes new takes." },
+  { value: "full", label: "Large", hint: "The size H3 is best at. 1344 × 768 for a wide video. Pick a size before you start: changing it makes new takes." },
 ];
 export const PICTURE_JOBS = ["person", "character sheet", "place", "outfit", "thing", "style", "start on it", "end on it"];
 export const VIDEO_JOBS = ["copy its moves", "swap the person", "change something", "keep going"];

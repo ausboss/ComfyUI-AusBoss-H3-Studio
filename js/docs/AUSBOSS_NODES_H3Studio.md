@@ -5,7 +5,7 @@ Make the next, which carries on from it. Don't like it? Redo it before anything 
 
 ## Make your first video
 
-1. Pick **Words**. Pick **Full** for the video you want to keep, or **Draft** to test your lines quickly.
+1. Pick **Words**, and pick the size you want to keep: **Large** looks best, **Small** is quicker.
 2. In **The whole video**, say who or what is in it, where it is and what the light is like.
 3. Write one line in each part: what happens in those seconds. Change the seconds, or drag the edges on the strip under
    the picture.
@@ -13,8 +13,9 @@ Make the next, which carries on from it. Don't like it? Redo it before anything 
    one before.
 5. Press **Make part 2**, and go on like that. After the last part the whole video is joined and saved.
 
-**Full does not make your draft bigger.** It makes every part again, and they come out different: same story, new takes.
-Use Draft to check that your lines work.
+**Pick the size before you start.** H3 makes a different video every time, so going from Small to Large gives you new
+takes, not a bigger copy. Made a Small video you like? Keep it, and run it through **FlashVSR Upscale 🆎** (in
+ComfyUI-AusBoss). That makes the same video bigger.
 
 In a hurry, or going to bed? **Make all 4** (or **Make the rest**) makes every part that is left in one go. You can still
 redo any part afterwards.
@@ -162,7 +163,8 @@ part. You read them first and pick **Use these**.
 - It was tried on slow songs with one voice, in close-ups. Fast songs, rap and several voices at once are not tested.
 - H3 makes lengths in steps of 17 frames at 24 a second, so 5 seconds can come out as 5.2. A part runs up to 15 seconds,
   or 13.4 when it carries on.
-- Draft is 832 × 480 and Full is 1344 × 768 for a wide video.
+- Small is 832 × 480 and Large is 1344 × 768 for a wide video. On an RTX 5090, a 5 second part with two pictures took about
+  25 seconds in Small and 66 in Large. Upscaling keeps the video as it is, so a small, blurry face stays blurry.
 - **Speed** has to match the speed LoRA on your model. Auto expects the 8 step Turbo LoRA on `model` and the 6 step Pika
   LoRA on `ref_model`.
 - Turbo runs 8 steps with H3's own shift of 12 for the picture and 3 for the sound.
