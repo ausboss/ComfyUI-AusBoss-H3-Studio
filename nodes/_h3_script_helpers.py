@@ -925,8 +925,9 @@ def script_parts(script, seconds, camera="", look="", sound="", say=None, cast=N
     if not style and len(cast.of(PLACE)) > 1:
         style = OWN_COLOURS
     elif not style and not (first and first.job == THING):
-        words = KEEP_LOOK if cast.opens else KEEP_COLOURS
-        style = VIDEO_LOOKS.get(cast.video) or words.format(picture=picture_label(first.picture if first else 1))
+        # A picture of a person or an outfit says who or what it is, not what colours and light the scene has.
+        words = KEEP_LOOK if cast.opens else KEEP_COLOURS if cast.of(PLACE) else ""
+        style = VIDEO_LOOKS.get(cast.video) or words.format(picture=picture_label((cast.opens or first).picture if first else 1))
     takes = [EVERY_PLACE] if new_places else []
     if last == 1 and (len(script.moments) > 1 or cast.moves or script.one_take):
         takes = [ONE_SHOT]
@@ -950,7 +951,7 @@ def script_parts(script, seconds, camera="", look="", sound="", say=None, cast=N
         "subject_definitions": subjects,
         "summary": summary_of(script, cast, new_places, soundtrack),
         "retention_analysis": kept,
-        "detailed_description": "\n".join([" ".join(part for part in (style, move, *takes) if part), *lines]),
+        "detailed_description": "\n".join(line for line in (" ".join(part for part in (style, move, *takes) if part), *lines) if line),
         "overall_soundscape": ambience,
         "non_diegetic_music": tune,
     }
