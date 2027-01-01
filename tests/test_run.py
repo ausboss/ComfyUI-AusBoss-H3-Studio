@@ -192,6 +192,29 @@ class WholeRun(unittest.TestCase):
         self.assertEqual(self.made(), 1)
         self.assertEqual([part["other"] for part in N.plan_report(project(**words, setup="A"))["parts"]], [False] * 3)
 
+    def test_a_name_in_part_two_keeps_part_one(self):
+        for number in (1, 2):
+            from PIL import Image
+            (Path(BASE) / "input").mkdir(parents=True, exist_ok=True)
+            Image.new("RGB", (64, 64), (number * 90, 40, 40)).save(Path(BASE) / "input" / f"name{number}.png")
+        words = {"project": "names", "mode": "refs", "pictures": [{"file": "name1.png", "job": "person"}, {"file": "name2.png", "job": "person"}]}
+        one = {"id": "aaaa", "text": "Two men walk.", "seconds": 3}
+        two = {"id": "bbbb", "text": "@1 sits down.", "seconds": 3}
+        self.run_it(project(**words, parts=[one]))
+        asked = N.plan_report(project(**words, parts=[one]))["prompts"][0]
+        calls.clear()
+        report = N.plan_report(project(**words, parts=[one, two]))
+        self.assertEqual([(part["ready"], part["renamed"]) for part in report["parts"]], [(True, True), (False, False)])
+        self.assertEqual(report["prompts"][0], asked)  # What is on screen was made with this one.
+        self.run_it(project(**words, parts=[one, two]))
+        self.assertEqual(self.made(), 1)
+        calls.clear()
+        self.run_it(project(**words, parts=[one, two]))
+        self.assertEqual(calls, [])
+        self.run_it(project(**words, parts=[{**one, "seed": 9}, two], until="aaaa"))
+        pictures = next(inputs for name, inputs in calls if name == "MiniMaxH3ReferenceToVideo")["ref_images"]
+        self.assertEqual(len(pictures), len(N.part_pictures(N.read_studio(project(**words, parts=[one, two])), 0)))
+
     def test_the_panel_shows_the_seed_of_the_take_on_screen(self):
         first = json.loads(project(project="seeds", seed=5))
         self.run_it(json.dumps(first))

@@ -223,14 +223,20 @@ def used_pictures(studio):
     return studio.pictures[:2] if studio.mode == START else studio.pictures
 
 
-def part_pictures(studio, index):
+def names_in(studio, *parts):
+    """The pictures that the main prompt and these parts name with @1."""
+    return {int(number) for number in re.findall(r"@(\d)\b", " ".join([studio.story, *(part.text for part in parts)]))}
+
+
+def part_pictures(studio, index, names=None):
     """{number: picture} for one part of a References video: the ones it names with @1, and the ones that count for
     every part. So a part never shows H3 a thing it has no words for, and changing a picture only remakes its parts.
     When no part names any, nobody has to: they all go along.
-    The picture the video starts or ends on is a person like any other in a part that names it somewhere in between."""
+    The picture the video starts or ends on is a person like any other in a part that names it somewhere in between.
+    names stands for the pictures named anywhere, to see what the part showed when other parts named other ones."""
     numbered = dict(enumerate(studio.pictures, 1))
-    named = {int(number) for number in re.findall(r"@(\d)\b", f"{studio.story} {studio.parts[index].text}")}
-    anywhere = {int(number) for number in re.findall(r"@(\d)\b", " ".join([studio.story, *(part.text for part in studio.parts)]))}
+    named = names_in(studio, studio.parts[index])
+    anywhere = names_in(studio, *studio.parts) if names is None else named | set(names)
     people = [number for number, picture in numbered.items() if picture["job"] in ("person", "character sheet")]
     swaps = studio.video is not None and studio.video["job"] == SWAP
     words = studio.parts[index].text
@@ -368,6 +374,10 @@ def plan(studio, folder, mark=lambda name: name, own=None):
             second += (frames_for(studio.parts[later].seconds, carried(later)) - carried(later)) / FPS
         return lines_between(studio.lyrics, [0, *(studio.song["start"] + start for start in [*starts, second]), 1e9])[index + 1]
 
+    def shown_in(index, names=None):
+        return [[number, mark(picture["file"]), picture["job"]] for number, picture in part_pictures(studio, index, names).items()]
+
+    everywhere = sorted(names_in(studio, *studio.parts))
     for index, part in enumerate(studio.parts):
         last = index == len(studio.parts) - 1
         follows = index > 0 and not (part.cut and studio.mode == REFS)
@@ -379,7 +389,7 @@ def plan(studio, folder, mark=lambda name: name, own=None):
         if part.raw:  # Its own prompt says all of it, so a change to the words does not make this part again.
             recipe.update({"raw": part.raw, **dict.fromkeys(("story", "sound", "music", "look", "text"), "")})
         if studio.mode == REFS:
-            recipe["pictures"] = [[number, mark(picture["file"]), picture["job"]] for number, picture in part_pictures(studio, index).items()]
+            recipe["pictures"] = shown_in(index)
         if studio.mode == START and index == 0 and pictures and not keeps:
             recipe["start"] = mark(pictures[0]["file"])
         if studio.mode == START and last and len(pictures) > 1:
@@ -404,13 +414,22 @@ def plan(studio, folder, mark=lambda name: name, own=None):
             recipe["language"] = studio.language
         # Low memory changes how a take is made, not what is in it. So one made the other way still counts.
         # So does one made with other models or LoRAs: a part that is done stays until somebody asks for another take.
+        # And one made when other parts named other pictures: words in one part never undo another that is done.
         start = before if follows else ""
         itself = digest(recipe)
-        same = {}  # Every way this very part can have been made, with its models. The ones wired in now go first.
-        for setup in [studio.setup, *(take["setup"] for take in reversed(takes) if "setup" in take)]:
-            for tiled in (studio.tiled, not studio.tiled):
-                same.setdefault(digest({**recipe, "setup": setup, "tiled": tiled}), setup)
-        keys = {digest([one, start]): setup for one, setup in same.items()}
+        ways = [(recipe.get("pictures"), everywhere)]  # What it shows, and the names behind that. Those of now go first.
+        if studio.mode == REFS:
+            for names in [names_in(studio, part), *(take["names"] for take in reversed(takes) if isinstance(take.get("names"), list))]:
+                shown = shown_in(index, names)
+                if all(shown != other for other, _ in ways):
+                    ways.append((shown, sorted(names)))
+        same = {}  # Every way this very part can have been made: its models, its names and whether it shows what it would now.
+        for shown, names in ways:
+            way = recipe if shown is None else {**recipe, "pictures": shown}
+            for setup in [studio.setup, *(take["setup"] for take in reversed(takes) if "setup" in take)]:
+                for tiled in (studio.tiled, not studio.tiled):
+                    same.setdefault(digest({**way, "setup": setup, "tiled": tiled}), (setup, names, shown == ways[0][0]))
+        keys = {digest([one, start]): made for one, made in same.items()}
         key = next((one for one in keys if one in fits), digest([itself, start]))
         # A kept take only fits the stretch of the song it was made to.
         kept = part.pick if part.pick in fits and fits[part.pick].get("song") == recipe.get("song") else ""
@@ -419,6 +438,7 @@ def plan(studio, folder, mark=lambda name: name, own=None):
         if take is None:
             why = "new" if not takes else "before" if any(old.get("itself") in same for old in takes) else "changed"
         length = int(take["frames"]) if take else frames - carry
+        setup, names, as_now = keys.get(kept or key, (None, None, True)) if take else (None, None, True)
         rows.append(
             {
                 "part": part, "index": index, "id": part.id, "follows": follows, "keeps": keeps, "last": last,
@@ -426,7 +446,7 @@ def plan(studio, folder, mark=lambda name: name, own=None):
                 "ready": take is not None, "why": why, "at": at, "length": length, "takes": takes,
                 "width": width, "height": height,
                 # The models its take was made with, or None when nobody knows, and whether those are other ones than now.
-                "setup": keys.get(kept or key) if take else None, "other": bool(take) and take.get("setup", studio.setup) != studio.setup,
+                "setup": setup, "names": names, "renamed": not as_now, "names_now": everywhere, "other": bool(take) and take.get("setup", studio.setup) != studio.setup,
                 "jumps": bool(kept and follows and take.get("before") and take["before"] != before),
                 "before": before if follows else "",
             }
@@ -437,14 +457,15 @@ def plan(studio, folder, mark=lambda name: name, own=None):
 
 
 def note_setups(folder, rows):
-    """Writes down which models a take was made with, for takes saved before they said so themselves."""
+    """Writes down which models and names a take was made with, for takes saved before they said so themselves."""
     for row in rows:
         take = next((take for take in row["takes"] if take["key"] == row["key"]), None)
-        if take is None or "setup" in take or row["setup"] is None:
+        known = {} if take is None else {name: row[name] for name in ("setup", "names") if name not in take and row[name] is not None}
+        if not known:
             continue
         notes = take_paths(folder, row["id"], row["key"])["notes"]
         new = notes.with_suffix(".new")
-        new.write_text(json.dumps({**{name: value for name, value in take.items() if name != "key"}, "setup": row["setup"]}, ensure_ascii=False, indent=1), encoding="utf-8")
+        new.write_text(json.dumps({**{name: value for name, value in take.items() if name != "key"}, **known}, ensure_ascii=False, indent=1), encoding="utf-8")
         os.replace(new, notes)
 
 
