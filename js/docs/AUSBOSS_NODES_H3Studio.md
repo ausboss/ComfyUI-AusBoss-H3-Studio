@@ -108,6 +108,21 @@ other seconds of the song.
 - Go back to the old words and the old take comes back. Nothing is made twice.
 - **Stop** keeps every part that was done.
 
+## Use a LoRA for one part only
+
+Parts you have made stay when you change a LoRA, its strength or the model. Only what you make after that uses the new one.
+
+1. Make the parts that come before, as always.
+2. Add the LoRA, or change its strength, in the loader you already use.
+3. Press **Make part 3**, or **Redo** on a part you already have.
+4. Put the loader back before you make the next part.
+
+A line under a part tells you when it was made with another LoRA or model than the one wired in now.
+
+- Want the new LoRA in the whole video? Press **Redo all**.
+- **Redo** a part in the middle, and the parts that carry on from it are made again too, because they start on its last
+  frames. Put the loader back first if the LoRA is not meant for them.
+
 ## Change the exact prompt
 
 In **References**, a line under your pictures says what is added to the prompt for you, such as *@1 same face, hair and
@@ -170,7 +185,11 @@ part. You read them first and pick **Use these**.
 - Turbo runs 8 steps with H3's own shift of 12 for the picture and 3 for the sound.
 - Takes are saved in ComfyUI's output folder under `h3_studio`, with their prompt in a small text file beside them. Empty
   that folder when a video is finished. The finished video is saved in the output folder itself.
-- Another model, LoRA or strength is another video: the parts are made again. The takes from before stay on the arrows.
+- Another model, LoRA or strength leaves the parts you made as they are. Everything else that shapes a part, such as its
+  words, seconds, seed or pictures, still makes it again.
+- **Redo** uses a new seed, so a take with the new LoRA is a different take, not the same one with the LoRA added.
+- Parts made before this was added do not say which LoRA they used. Open the project once with the LoRA they were made
+  with, before you change it, and they stay too.
 - Only the models a run needs are loaded. With every part made, none are.
 - A run only asks for the files it uses. The loaders for **References** and **Write the parts** can stay red until you want
   those.

@@ -23,7 +23,7 @@ from ._studio_media import (
 )
 from ._studio_plan import (
     CARRY, FPS, LONGEST, READS_ALONG, REFS, START, digest, minutes_left, plan, problem_in, read_studio,
-    part_pictures, sings_in, speaks, steps_in, sung_song, take_paths, used_pictures, used_video, used_voice, wanted,
+    note_setups, part_pictures, sings_in, speaks, steps_in, sung_song, take_paths, used_pictures, used_video, used_voice, wanted,
 )
 from ._studio_prompt import ask_for_parts, part_prompt, read_parts, written_prompt
 
@@ -316,7 +316,7 @@ class Run:
         notes = {
             "itself": row["itself"], "before": row["before"], "width": row["width"], "height": row["height"],
             "frames": int(images.shape[0]), "all_frames": row["frames"], "seed": row["seed"], "text": row["part"].text,
-            "prompt": prompt, "song": row["song"], "took": round(time.time() - began, 1), "made": round(time.time(), 1),
+            "prompt": prompt, "song": row["song"], "setup": self.studio.setup, "took": round(time.time() - began, 1), "made": round(time.time(), 1),
         }
         paths["notes"].write_text(json.dumps(notes, ensure_ascii=False, indent=1), encoding="utf-8")
         let_go()
@@ -545,6 +545,10 @@ def plan_report(text, prefix="h3_studio"):
     """What the panel shows about a project before it runs."""
     studio = read_studio(text)
     rows = planned(studio)
+    try:
+        note_setups(project_folder(studio), rows)
+    except OSError:
+        pass  # A folder nobody can write in still shows its takes.
     parts = []
     for row in rows:
         takes = [
@@ -557,7 +561,7 @@ def plan_report(text, prefix="h3_studio"):
         ]
         parts.append(
             {
-                "id": row["id"], "at": round(row["at"] / FPS, 3), "seconds": round(row["length"] / FPS, 3), "ready": row["ready"],
+                "id": row["id"], "at": round(row["at"] / FPS, 3), "seconds": round(row["length"] / FPS, 3), "ready": row["ready"], "other": row["other"],
                 "why": row["why"], "carry": round(row["carry"] / FPS, 2), "key": row["key"], "kept": row["kept"], "jumps": row["jumps"], "takes": takes,
                 "lyrics": row["lyrics"],
                 # The number behind what is on screen: the kept take's own, or the one the next take is made with.

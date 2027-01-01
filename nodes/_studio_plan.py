@@ -403,17 +403,21 @@ def plan(studio, folder, mark=lambda name: name, own=None):
         if studio.language != LANGUAGES[0] and not part.raw and (words or ((studio.mode == REFS or sings_in(studio, part)) and own_lyrics(f"{studio.story} {part.text}"))):
             recipe["language"] = studio.language
         # Low memory changes how a take is made, not what is in it. So one made the other way still counts.
-        for tiled in (studio.tiled, not studio.tiled, studio.tiled):
-            itself = digest({**recipe, "tiled": tiled})
-            key = digest([itself, before if follows else ""])
-            if key in fits:
-                break
+        # So does one made with other models or LoRAs: a part that is done stays until somebody asks for another take.
+        start = before if follows else ""
+        itself = digest(recipe)
+        same = {}  # Every way this very part can have been made, with its models. The ones wired in now go first.
+        for setup in [studio.setup, *(take["setup"] for take in reversed(takes) if "setup" in take)]:
+            for tiled in (studio.tiled, not studio.tiled):
+                same.setdefault(digest({**recipe, "setup": setup, "tiled": tiled}), setup)
+        keys = {digest([one, start]): setup for one, setup in same.items()}
+        key = next((one for one in keys if one in fits), digest([itself, start]))
         # A kept take only fits the stretch of the song it was made to.
         kept = part.pick if part.pick in fits and fits[part.pick].get("song") == recipe.get("song") else ""
         take = fits.get(kept or key)
         why = ""
         if take is None:
-            why = "new" if not takes else "before" if any(old.get("itself") == itself for old in takes) else "changed"
+            why = "new" if not takes else "before" if any(old.get("itself") in same for old in takes) else "changed"
         length = int(take["frames"]) if take else frames - carry
         rows.append(
             {
@@ -421,6 +425,8 @@ def plan(studio, folder, mark=lambda name: name, own=None):
                 "carry": carry, "frames": frames, "seed": seed, "song": recipe.get("song"), "lyrics": words, "itself": itself, "key": kept or key, "kept": bool(kept),
                 "ready": take is not None, "why": why, "at": at, "length": length, "takes": takes,
                 "width": width, "height": height,
+                # The models its take was made with, or None when nobody knows, and whether those are other ones than now.
+                "setup": keys.get(kept or key) if take else None, "other": bool(take) and take.get("setup", studio.setup) != studio.setup,
                 "jumps": bool(kept and follows and take.get("before") and take["before"] != before),
                 "before": before if follows else "",
             }
@@ -428,6 +434,18 @@ def plan(studio, folder, mark=lambda name: name, own=None):
         at += length
         before = kept or key
     return rows
+
+
+def note_setups(folder, rows):
+    """Writes down which models a take was made with, for takes saved before they said so themselves."""
+    for row in rows:
+        take = next((take for take in row["takes"] if take["key"] == row["key"]), None)
+        if take is None or "setup" in take or row["setup"] is None:
+            continue
+        notes = take_paths(folder, row["id"], row["key"])["notes"]
+        new = notes.with_suffix(".new")
+        new.write_text(json.dumps({**{name: value for name, value in take.items() if name != "key"}, "setup": row["setup"]}, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(new, notes)
 
 
 def wanted(rows, until=""):

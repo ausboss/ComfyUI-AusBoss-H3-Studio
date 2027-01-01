@@ -174,6 +174,24 @@ class WholeRun(unittest.TestCase):
         self.assertNotEqual(self.run_it(json.dumps(again))["result"][0], path)
         self.assertEqual(self.made(), 1)
 
+    def test_a_lora_for_one_part_only(self):
+        parts = [{"id": name, "text": text, "seconds": 3} for name, text in (("aaaa", "It wakes up."), ("bbbb", "It runs."), ("cccc", "It stops."))]
+        words = {"project": "lora", "parts": parts}
+        self.run_it(project(**words, setup="A", until="bbbb"))
+        self.assertEqual(self.made(), 2)
+        calls.clear()
+        report = N.plan_report(project(**words, setup="B"))["parts"]
+        self.assertEqual([(part["ready"], part["other"]) for part in report], [(True, True), (True, True), (False, False)])
+        path = self.run_it(project(**words, setup="B"))["result"][0]
+        self.assertEqual(self.made(), 1)  # Part 3, and nothing before it.
+        calls.clear()
+        self.assertEqual(self.run_it(project(**words, setup="A"))["result"][0], path)  # Put back, the video is still finished.
+        self.assertEqual(calls, [])
+        parts[2]["seed"] = 99  # Redo on part 3.
+        self.run_it(project(**words, setup="A", until="cccc"))
+        self.assertEqual(self.made(), 1)
+        self.assertEqual([part["other"] for part in N.plan_report(project(**words, setup="A"))["parts"]], [False] * 3)
+
     def test_the_panel_shows_the_seed_of_the_take_on_screen(self):
         first = json.loads(project(project="seeds", seed=5))
         self.run_it(json.dumps(first))

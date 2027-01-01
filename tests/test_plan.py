@@ -232,9 +232,65 @@ class Plan(unittest.TestCase):
         self.assertEqual([row["ready"] for row in self.rows(half)], [True] * 3)
         self.assertEqual(self.states(studio(story="Else.", tiled=True))[0], (False, "changed"))
 
-    def test_the_models_are_part_of_it(self):
-        self.made(studio())
-        self.assertEqual(self.states(studio(setup="another LoRA"))[0], (False, "changed"))
+    def made_with(self, setup, count=3, **words):
+        """Makes the first parts with these models wired in, the way a run does."""
+        for index in range(count):
+            row = self.rows(studio(setup=setup, **words))[index]
+            if not row["ready"]:
+                self.clock = getattr(self, "clock", 0) + 1
+                save(self.folder, row, setup=setup, made=self.clock)
+
+    def shown(self, project):
+        return [(row["ready"], row["other"]) for row in self.rows(project)]
+
+    def test_another_lora_leaves_the_finished_parts_alone(self):
+        self.made_with("A", 2)
+        self.assertEqual(self.shown(studio(setup="B")), [(True, True), (True, True), (False, False)])
+        self.made_with("B")  # So only part 3 is made with it.
+        self.assertEqual([len(row["takes"]) for row in self.rows(studio(setup="B"))], [1, 1, 1])
+        self.assertEqual(self.shown(studio(setup="A")), [(True, False), (True, False), (True, True)])
+        self.assertEqual(self.shown(studio(setup="C")), [(True, True)] * 3)
+
+    def test_redo_makes_one_part_with_the_lora_of_now(self):
+        self.made_with("A")
+        words = json.loads(json.dumps([vars(part) for part in studio().parts]))
+        words[1]["seed"] = 99  # What Redo does.
+        rows = self.rows(studio(setup="B", parts=words))
+        self.assertEqual([(row["ready"], row["why"]) for row in rows], [(True, ""), (False, "changed"), (False, "before")])
+        save(self.folder, rows[1], setup="B", made=9)
+        for setup in ("B", "A"):  # It stays with the old LoRA back in, and the part after it starts on it.
+            rows = self.rows(studio(setup=setup, parts=words))
+            self.assertEqual([(row["ready"], row["why"]) for row in rows], [(True, ""), (True, ""), (False, "before")])
+            self.assertEqual((len(rows[1]["takes"]), rows[1]["other"]), (2, setup == "A"))
+        self.assertEqual(self.shown(studio(setup="A")), [(True, False)] * 3)  # A workflow saved before the Redo.
+
+    def test_a_take_of_the_lora_wired_in_goes_first(self):
+        keys = {}
+        for setup in ("A", "B"):  # Both made before this version, so neither says what it was made with.
+            self.made(studio(setup=setup))
+            keys[setup] = [row["key"] for row in self.rows(studio(setup=setup))]
+        for setup in ("A", "B"):
+            P.note_setups(self.folder, self.rows(studio(setup=setup)))
+        self.assertEqual([len(row["takes"]) for row in self.rows(studio())], [2, 2, 2])
+        for setup in ("A", "B"):
+            self.assertEqual(self.shown(studio(setup=setup)), [(True, False)] * 3)
+            self.assertEqual([row["key"] for row in self.rows(studio(setup=setup))], keys[setup])
+
+    def test_any_other_change_still_makes_a_part_again(self):
+        self.made_with("A")
+        for change in ({"story": "A cat."}, {"look": "anime"}, {"speed": "pika 6"}, {"size": "draft"}, {"seed": 5}):
+            self.assertFalse(self.rows(studio(setup="B", **change))[0]["ready"], change)
+        project = studio(setup="B")
+        project.parts[1].text = "It falls."
+        self.assertEqual(self.states(project), [(True, ""), (False, "changed"), (False, "before")])
+
+    def test_takes_from_before_learn_their_lora(self):
+        self.made(studio(setup="A"))  # These do not say what they were made with.
+        self.assertEqual(self.states(studio(setup="B"))[0], (False, "changed"))
+        P.note_setups(self.folder, self.rows(studio(setup="B")))  # Nobody knows, so nothing is written down.
+        self.assertEqual(self.states(studio(setup="B"))[0], (False, "changed"))
+        P.note_setups(self.folder, self.rows(studio(setup="A")))
+        self.assertEqual(self.shown(studio(setup="B")), [(True, True)] * 3)
 
     def test_up_to_one_part(self):
         self.assertEqual(len(P.wanted(self.rows(studio()), "bbbb")), 2)

@@ -29,6 +29,7 @@ const WHY = {
   changed: "Will be made again: you changed it",
   before: "Will be made again: the part before it changed",
 };
+const OTHER = "Made with another LoRA or model. Redo makes a new take with what is wired in now.";
 const studios = new Set();
 
 const el = (tag, className = "", text = "") => {
@@ -124,9 +125,10 @@ class Studio {
     clearTimeout(this.planTimer);
     this.planTimer = setTimeout(async () => {
       const turn = (this.planTurn = (this.planTurn ?? 0) + 1);
+      const setup = (this.planned = this.setup());
       try {
         const reply = await api.fetchApi("/ausboss/h3_studio/plan", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ studio: S.forRun(this.project, { setup: this.setup() }), name: this.fileName?.value }),
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ studio: S.forRun(this.project, { setup }), name: this.fileName?.value }),
         });
         const plan = await reply.json();
         if (turn !== this.planTurn) return;
@@ -470,6 +472,8 @@ class Studio {
     foot.append(this.says, this.redoAll, this.keep, this.redoLast, this.rest, this.go);
     this.root.append(top, this.moreBox, body, foot);
 
+    // Nobody tells this node that a LoRA changed in another one, so it looks when the mouse comes back to it.
+    this.root.addEventListener("pointerenter", () => { if (this.setup() !== this.planned) this.askPlan(0); });
     this.root.addEventListener("dragover", (event) => {
       if (![...(event.dataTransfer?.types ?? [])].includes("Files")) return;
       event.preventDefault();
@@ -1004,7 +1008,8 @@ class Studio {
       refs.note.textContent = making ? this.progress()
         : plan?.jumps ? "This take was made after another take of the part before, so the join may jump."
           : plan && !plan.ready && WHY[plan.why] ? (index === 0 && plan.why === "before" ? WHY.changed : WHY[plan.why])
-            : part.raw.trim() && !part.pick ? "Runs on its own prompt. The words and sounds you typed are not used here." : "";
+            : plan?.other ? OTHER
+              : part.raw.trim() && !part.pick ? "Runs on its own prompt. The words and sounds you typed are not used here." : "";
     });
     this.total = at;
     this.drawStrip();
@@ -1249,7 +1254,9 @@ class Studio {
       const left = S.duration(this.plan?.minutes);
       const have = parts.length - missing;
       const go = missing ? `${missing} to make${left ? `, ${left}` : ""}.` : "";
-      text = last >= 0 ? `Part ${last + 1} is ready. Redo it, or go on to part ${next + 1}. ${go}` : `${Math.round(seconds)} seconds in ${parts.length} ${parts.length === 1 ? "part" : "parts"}. ${missing ? `${have ? `${have} ready, ` : ""}${missing} to make${left ? `, ${left}` : ""}.` : "All ready."}`;
+      const others = this.plan?.parts?.slice(0, made).every((part) => part.other) && made;
+      if (others) text = `Parts you made keep the LoRA they were made with. ${missing ? `Part ${next + 1} gets the new one, or ` : ""}${missing ? "p" : "P"}ress Redo all to use it everywhere.`;
+      else text = last >= 0 ? `Part ${last + 1} is ready. Redo it, or go on to part ${next + 1}. ${go}` : `${Math.round(seconds)} seconds in ${parts.length} ${parts.length === 1 ? "part" : "parts"}. ${missing ? `${have ? `${have} ready, ` : ""}${missing} to make${left ? `, ${left}` : ""}.` : "All ready."}`;
     }
     this.says.textContent = text;
     this.says.title = text;
