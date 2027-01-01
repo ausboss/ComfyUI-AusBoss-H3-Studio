@@ -31,7 +31,36 @@ const WHY = {
 };
 const OTHER = "Made with another LoRA or model. Redo makes a new take with what is wired in now.";
 const RENAMED = "Made before you named pictures in another part. Redo makes a new take with only the pictures this part uses now.";
+const RETRY = 3000;
 const studios = new Set();
+const small = new Map(); // Pictures at tile size, by address.
+
+// A tile shows a small copy of a picture. The browser slows down when it keeps drawing a full photo in a tiny box.
+function smallPicture(url) {
+  const face = el("canvas");
+  const draw = (bitmap) => {
+    Object.assign(face, { width: bitmap.width, height: bitmap.height });
+    face.getContext("2d").drawImage(bitmap, 0, 0);
+  };
+  if (!small.has(url)) {
+    small.set(url, (async () => {
+      const reply = await api.fetchApi(url);
+      const whole = await createImageBitmap(await reply.blob());
+      const scale = Math.min(1, 256 / Math.min(whole.width, whole.height));
+      const size = { resizeWidth: Math.max(1, Math.round(whole.width * scale)), resizeHeight: Math.max(1, Math.round(whole.height * scale)), resizeQuality: "high" };
+      const bitmap = await createImageBitmap(whole, size);
+      whole.close();
+      return bitmap;
+    })());
+  }
+  small.get(url).then(draw).catch(() => {
+    small.delete(url);
+    const plain = el("img"); // One the browser can't make smaller is shown as it is.
+    plain.src = api.apiURL(url);
+    face.replaceWith(plain);
+  });
+  return face;
+}
 
 const el = (tag, className = "", text = "") => {
   const element = document.createElement(tag);
@@ -124,8 +153,8 @@ class Studio {
 
   askPlan(delay = PLAN_DELAY) {
     clearTimeout(this.planTimer);
+    const turn = (this.planTurn = (this.planTurn ?? 0) + 1); // An answer still on its way is about what was there before.
     this.planTimer = setTimeout(async () => {
-      const turn = (this.planTurn = (this.planTurn ?? 0) + 1);
       const setup = (this.planned = this.setup());
       try {
         const reply = await api.fetchApi("/ausboss/h3_studio/plan", {
@@ -134,6 +163,7 @@ class Studio {
         const plan = await reply.json();
         if (turn !== this.planTurn) return;
         const sang = this.sang;
+        this.dragged = "";
         this.plan = plan.error ? { ...(this.plan ?? { parts: [], prompts: [] }), problem: plan.error } : plan;
         if (this.plan.width && this.plan.height) this.stage.style.setProperty("--h3s-shape", (this.plan.width / this.plan.height).toFixed(3));
         if (sang && !plan.error) { // Other words for a part let go of its kept take. The rest keep theirs.
@@ -144,7 +174,9 @@ class Studio {
         }
       } catch {
         if (turn !== this.planTurn) return;
-        this.plan = { parts: [], prompts: [], problem: "The server did not answer. Is ComfyUI still running?" };
+        // The parts are still there, so what was on screen stays until the server answers again.
+        this.plan = { ...(this.plan ?? { parts: [], prompts: [] }), problem: "The server did not answer. Is ComfyUI still running?" };
+        if (studios.has(this)) this.askPlan(RETRY);
       }
       this.drawPlan();
     }, delay);
@@ -261,7 +293,9 @@ class Studio {
   }
 
   async take(files, slot = "") {
-    for (const file of files) {
+    const tile = slot;
+    for (const [count, file] of [...files].entries()) {
+      slot = count ? "" : tile; // Only the first file goes on the tile, or each one would replace the one before it.
       const kind = S.kindIn(slot, kindOf(file));
       try {
         const saved = { file: await this.upload(file), start: 0, end: 0, level: 0.5, keep_sound: false };
@@ -688,9 +722,9 @@ class Studio {
     face.type = "button";
     face.title = saved ? `${S.fileLabel(saved.file)}. Click to change it.` : `${words}. Click, drop or paste.`;
     if (saved && kind !== "audio") {
-      const media = el(kind === "video" ? "video" : "img");
-      if (kind === "video") Object.assign(media, { muted: true, preload: "metadata" });
-      media.src = viewUrl(S.viewQuery(saved.file));
+      const query = S.viewQuery(saved.file);
+      const media = kind === "video" ? el("video") : smallPicture(`/view?${query}`);
+      if (kind === "video") Object.assign(media, { muted: true, preload: "metadata", src: viewUrl(query) });
       face.append(media);
     } else {
       face.append(el("b", "", saved ? `♪ ${S.fileLabel(saved.file)}` : `+ ${words}`));
@@ -1026,7 +1060,7 @@ class Studio {
 
   drawStrip() {
     const { parts } = this.project;
-    const lengths = parts.map((part) => this.planOf(part.id)?.ready ? this.planOf(part.id).seconds : part.seconds);
+    const lengths = parts.map((part) => this.planOf(part.id)?.ready && this.dragged !== part.id ? this.planOf(part.id).seconds : part.seconds);
     const total = lengths.reduce((sum, seconds) => sum + seconds, 0) || 1;
     this.lengths = lengths;
     if (this.dragging) { // Keep the elements: the pointer holds one of them.
@@ -1070,10 +1104,10 @@ class Studio {
       event.preventDefault();
       event.stopPropagation();
       grip.setPointerCapture(event.pointerId);
-      from = { x: event.clientX, seconds: part.seconds, width: this.strip.getBoundingClientRect().width };
+      from = { x: event.clientX, seconds: part.seconds, pick: part.pick, width: this.strip.getBoundingClientRect().width };
       this.dragging = true;
     });
-    grip.addEventListener("pointermove", (event) => {
+    const follow = (event) => {
       if (!from) return;
       const moved = ((event.clientX - from.x) / from.width) * total;
       const seconds = Math.min(S.LONGEST, Math.max(S.SHORTEST, Math.round((from.seconds + moved) * 2) / 2));
@@ -1081,18 +1115,21 @@ class Studio {
       S.editPart(this.project, part.id, { seconds });
       const refs = this.rows.get(part.id);
       if (refs) refs.time.textContent = `${seconds} s`;
-      const plan = this.planOf(part.id);
-      if (plan) plan.ready = false;
+      this.dragged = part.id; // Shown at the length it is dragged to. Whether its take still fits is for the server to say.
       this.drawStrip();
-    });
+    };
+    grip.addEventListener("pointermove", follow);
     const end = () => {
       if (!from) return;
       const changed = from.seconds !== part.seconds;
+      if (!changed) part.pick = from.pick; // Dragged back, so the take picked with the arrows is still the one.
       from = null;
       this.dragging = false;
-      if (changed) { this.save(); this.drawParts(); } else this.drawStrip();
+      if (!changed) this.dragged = "";
+      this.save(); // Also when it is back where it was: the server may have been asked halfway.
+      if (changed) this.drawParts(); else this.drawStrip();
     };
-    grip.addEventListener("pointerup", end);
+    grip.addEventListener("pointerup", (event) => { follow(event); end(); }); // Where it is let go counts, also when the last move got lost.
     grip.addEventListener("pointercancel", end);
     grip.addEventListener("lostpointercapture", end);
   }

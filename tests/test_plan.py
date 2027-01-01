@@ -324,6 +324,55 @@ class Plan(unittest.TestCase):
         row = self.rows(studio(mode="refs", pictures=pictures, parts=again))[0]
         self.assertEqual((row["ready"], row["renamed"]), (False, False))
 
+    def refs(self, lines, pictures, **words):
+        return studio(mode="refs", pictures=pictures, parts=[{"id": name * 4, "text": text} for name, text in zip("abcd", lines)], **words)
+
+    def make(self, project, index=0, **more):
+        row = self.rows(project)[index]
+        self.clock = getattr(self, "clock", 0) + 1
+        save(self.folder, row, **{"setup": project.setup, "shown": row["shown"], "had": row["had"], "made": self.clock, **more})
+        return row["key"]
+
+    def test_a_picture_added_later_counts_whatever_other_takes_named(self):
+        one, two = {"file": "1.png", "job": "person"}, {"file": "2.png", "job": "person"}
+        self.make(self.refs(["They walk.", "@1 sits."], [one]))
+        self.make(self.refs(["They walk."], [one], seed=5))
+        for seed in (1, 5):
+            self.assertFalse(self.rows(self.refs(["They walk."], [one, two], seed=seed))[0]["ready"], seed)
+        # But one that only another part names changes nothing here.
+        self.setUp()
+        self.make(self.refs(["They walk."], [one, two]))
+        third = {"file": "3.png", "job": "person"}
+        row = self.rows(self.refs(["They walk.", "@1 meets @3."], [one, two, third]))[0]
+        self.assertEqual((row["ready"], row["renamed"]), (True, True))
+        self.assertFalse(self.rows(self.refs(["They walk.", "@1 meets @3."], [one, {**two, "file": "new.png"}, third]))[0]["ready"])
+
+    def test_a_part_that_was_the_last_one_ends_on_no_picture_any_more(self):
+        pictures = [{"file": "1.png", "job": "person"}, {"file": "end.png", "job": "end on it"}]
+        self.make(self.refs(["He walks."], pictures))
+        self.assertFalse(self.rows(self.refs(["He walks.", "@1 sits."], pictures))[0]["ready"])
+
+    def test_odd_notes_never_stop_the_plan(self):
+        pictures = [{"file": "1.png", "job": "person"}, {"file": "2.png", "job": "thing"}]
+        for odd in ([{}], [None, 1], "x", [["a", 1, 2]], {"a": 1}, None, 7):
+            for name in ("shown", "had", "setup", "names"):
+                self.setUp()
+                self.make(self.refs(["He walks."], pictures), **{name: odd})
+                self.assertEqual(len(self.rows(self.refs(["He walks.", "@1 sits."], pictures))), 2)
+
+    def test_many_takes_look_at_each_file_once(self):
+        pictures = [{"file": f"{n}.png", "job": "person"} for n in range(9)]
+        for seed in range(40):
+            self.make(self.refs(["They walk.", f"@{seed % 9 + 1} sits."], pictures, seed=seed, setup=str(seed % 7)))
+        looked, digests, real = [], [], P.digest
+        P.digest = lambda value: digests.append(1) or real(value)
+        try:
+            P.plan(self.refs(["They walk.", "@1 sits."], pictures), self.folder, lambda name: looked.append(name) or name)
+        finally:
+            P.digest = real
+        self.assertEqual(len(looked), 9)
+        self.assertLess(len(digests), 200)
+
     def test_up_to_one_part(self):
         self.assertEqual(len(P.wanted(self.rows(studio()), "bbbb")), 2)
         self.assertEqual(len(P.wanted(self.rows(studio()), "gone")), 3)

@@ -192,6 +192,23 @@ class WholeRun(unittest.TestCase):
         self.assertEqual(self.made(), 1)
         self.assertEqual([part["other"] for part in N.plan_report(project(**words, setup="A"))["parts"]], [False] * 3)
 
+    def test_the_size_of_a_turned_picture_is_read_once(self):
+        from unittest import mock
+
+        from PIL import Image
+        (Path(BASE) / "input").mkdir(parents=True, exist_ok=True)
+        for end in ("jpg", "png"):
+            for turn in range(1, 9):
+                path = Path(BASE) / "input" / f"turn{turn}.{end}"
+                exif = Image.Exif()
+                exif[0x0112] = turn
+                Image.new("RGB", (60, 40)).save(path, exif=exif)
+                self.assertEqual(M.picture_size(path.name), (60, 40) if turn < 5 else (40, 60), (end, turn))
+                with mock.patch.object(Image, "open", side_effect=AssertionError("read again")):
+                    M.picture_size(path.name)
+        Image.new("RGB", (30, 90)).save(path)
+        self.assertEqual(M.picture_size(path.name), (30, 90))
+
     def test_a_name_in_part_two_keeps_part_one(self):
         for number in (1, 2):
             from PIL import Image

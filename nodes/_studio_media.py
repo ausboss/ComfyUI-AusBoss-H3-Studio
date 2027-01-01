@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import deque
 from fractions import Fraction
+from functools import lru_cache
 import os
 
 import numpy as np
@@ -39,10 +40,17 @@ def media_mark(name):
 
 
 def picture_size(name):
-    from PIL import Image, ImageOps
+    return _size_of(*media_mark(name)[1:], media_path(name))
 
-    with Image.open(media_path(name)) as picture:
-        return ImageOps.exif_transpose(picture).size
+
+@lru_cache(maxsize=64)
+def _size_of(_size, _changed, path):
+    """(width, height) as the picture is meant to be seen. A big one is slow to read, so each is read once."""
+    from PIL import Image
+
+    with Image.open(path) as picture:
+        turned = picture.getexif().get(0x0112) in (5, 6, 7, 8)
+        return picture.size[::-1] if turned else picture.size
 
 
 def video_size(name):
