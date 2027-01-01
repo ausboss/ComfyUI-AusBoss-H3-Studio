@@ -316,7 +316,7 @@ class Run:
         notes = {
             "itself": row["itself"], "before": row["before"], "width": row["width"], "height": row["height"],
             "frames": int(images.shape[0]), "all_frames": row["frames"], "seed": row["seed"], "text": row["part"].text,
-            "prompt": prompt, "song": row["song"], "setup": self.studio.setup, "names": row["names_now"], "took": round(time.time() - began, 1), "made": round(time.time(), 1),
+            "prompt": prompt, "song": row["song"], "setup": self.studio.setup, "shown": row["shown"], "had": row["had"], "took": round(time.time() - began, 1), "made": round(time.time(), 1),
         }
         paths["notes"].write_text(json.dumps(notes, ensure_ascii=False, indent=1), encoding="utf-8")
         let_go()
@@ -555,7 +555,7 @@ def plan_report(text, prefix="h3_studio"):
             {
                 "key": take["key"], "video": f"{row['id']}_{take['key']}.mp4", "picture": f"{row['id']}_{take['key']}.jpg",
                 "seconds": round(take["frames"] / FPS, 3), "text": take.get("text", ""), "seed": take.get("seed", 0),
-                "fits": take.get("width") == row["width"] and take.get("height") == row["height"],
+                "fits": take.get("width") == row["width"] and take.get("height") == row["height"] and take.get("song") == row["song"],
             }
             for take in row["takes"]
         ]

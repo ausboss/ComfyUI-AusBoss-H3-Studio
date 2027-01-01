@@ -58,7 +58,7 @@ export function ensureStudioCss() {
 .ausboss-h3s-tile select{width:100%}
 .ausboss-h3s-face{position:relative;height:66px;border:0;padding:0;border-radius:${RADIUS_CONTROL}px;background:${T.fill};color:${T.label};overflow:hidden;cursor:pointer;font:600 11px/1.25 ${FONT_UI};display:grid;place-items:center;text-align:center}
 .ausboss-h3s-face:hover{background:${T.fillHover};color:${T.inkHover}}
-.ausboss-h3s-face img,.ausboss-h3s-face video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 12%}
+.ausboss-h3s-face img,.ausboss-h3s-face canvas,.ausboss-h3s-face video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 12%}
 .ausboss-h3s-face b{padding:0 6px;font-weight:600;overflow-wrap:anywhere}
 .ausboss-h3s-at{position:absolute;left:4px;top:4px;border:0;padding:3px 5px;border-radius:${RADIUS_XS}px;background:${T.brand};color:${T.onBrand};font:700 11px/1 ${FONT_UI};cursor:pointer}
 .ausboss-h3s-x{position:absolute;right:4px;top:4px;width:18px;height:18px;border:0;padding:0;border-radius:${RADIUS_XS}px;background:rgba(0,0,0,.66);color:${T.ink};font:600 12px/1 ${FONT_UI};cursor:pointer;opacity:.75}

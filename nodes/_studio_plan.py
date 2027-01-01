@@ -9,6 +9,7 @@ again. Plain Python, so the tests run without a server.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 import hashlib
 import json
 import math
@@ -233,7 +234,7 @@ def part_pictures(studio, index, names=None):
     every part. So a part never shows H3 a thing it has no words for, and changing a picture only remakes its parts.
     When no part names any, nobody has to: they all go along.
     The picture the video starts or ends on is a person like any other in a part that names it somewhere in between.
-    names stands for the pictures named anywhere, to see what the part showed when other parts named other ones."""
+    names stands for the pictures named anywhere, to see what the part shows when no other part names any."""
     numbered = dict(enumerate(studio.pictures, 1))
     named = names_in(studio, studio.parts[index])
     anywhere = names_in(studio, *studio.parts) if names is None else named | set(names)
@@ -349,6 +350,7 @@ def plan(studio, folder, mark=lambda name: name, own=None):
 
     mark(name) stands for a file's content (its size and date), so a replaced picture is a new picture."""
     width, height = shape_of(studio, own)
+    mark = lru_cache(maxsize=None)(mark)  # One look at each file is enough.
     pictures, video, voice = used_pictures(studio), used_video(studio), used_voice(studio)
     shared = {
         "v": 1, "mode": studio.mode, "size": [width, height], "story": studio.story, "sound": studio.sound,
@@ -377,7 +379,7 @@ def plan(studio, folder, mark=lambda name: name, own=None):
     def shown_in(index, names=None):
         return [[number, mark(picture["file"]), picture["job"]] for number, picture in part_pictures(studio, index, names).items()]
 
-    everywhere = sorted(names_in(studio, *studio.parts))
+    had = [[number, mark(picture["file"]), picture["job"]] for number, picture in enumerate(pictures, 1)] if studio.mode == REFS else None
     for index, part in enumerate(studio.parts):
         last = index == len(studio.parts) - 1
         follows = index > 0 and not (part.cut and studio.mode == REFS)
@@ -416,29 +418,34 @@ def plan(studio, folder, mark=lambda name: name, own=None):
         # So does one made with other models or LoRAs: a part that is done stays until somebody asks for another take.
         # And one made when other parts named other pictures: words in one part never undo another that is done.
         start = before if follows else ""
-        itself = digest(recipe)
-        ways = [(recipe.get("pictures"), everywhere)]  # What it shows, and the names behind that. Those of now go first.
-        if studio.mode == REFS:
-            for names in [names_in(studio, part), *(take["names"] for take in reversed(takes) if isinstance(take.get("names"), list))]:
-                shown = shown_in(index, names)
-                if all(shown != other for other, _ in ways):
-                    ways.append((shown, sorted(names)))
-        same = {}  # Every way this very part can have been made: its models, its names and whether it shows what it would now.
-        for shown, names in ways:
-            way = recipe if shown is None else {**recipe, "pictures": shown}
-            for setup in [studio.setup, *(take["setup"] for take in reversed(takes) if "setup" in take)]:
-                for tiled in (studio.tiled, not studio.tiled):
-                    same.setdefault(digest({**way, "setup": setup, "tiled": tiled}), (setup, names, shown == ways[0][0]))
-        keys = {digest([one, start]): made for one, made in same.items()}
-        key = next((one for one in keys if one in fits), digest([itself, start]))
+        itself, shown = digest(recipe), recipe.get("pictures")
+        alone = shown_in(index, ()) if studio.mode == REFS else None  # When no other part names any.
+        setups = list(dict.fromkeys([studio.setup, *(take["setup"] for take in reversed(takes) if isinstance(take.get("setup"), str))]))
+        ways, same = {}, set()  # How each take that fits was made, and the takes of this very part on any start.
+        for take in reversed(takes):
+            views = [shown]
+            if studio.mode == REFS:
+                views = [shown, alone] if "had" not in take else [take["shown"]] if still_shows(take, shown, had) else [shown]
+            for view in views:
+                way = recipe if view is None else {**recipe, "pictures": view}
+                for setup in [take["setup"]] if isinstance(take.get("setup"), str) else setups:
+                    for tiled in (studio.tiled, not studio.tiled):
+                        one = digest({**way, "setup": setup, "tiled": tiled})
+                        if one == take.get("itself"):
+                            same.add(take["key"])
+                        if digest([one, start]) == take["key"]:
+                            ways.setdefault(take["key"], (setup, view))
+        # What it would be made with now goes first, then the newest.
+        fitting = sorted((one for one in ways if one in fits), key=lambda one: (ways[one][1] != shown, ways[one][0] != studio.setup))
+        key = fitting[0] if fitting else digest([itself, start])
         # A kept take only fits the stretch of the song it was made to.
         kept = part.pick if part.pick in fits and fits[part.pick].get("song") == recipe.get("song") else ""
         take = fits.get(kept or key)
         why = ""
         if take is None:
-            why = "new" if not takes else "before" if any(old.get("itself") in same for old in takes) else "changed"
+            why = "new" if not takes else "before" if same else "changed"
         length = int(take["frames"]) if take else frames - carry
-        setup, names, as_now = keys.get(kept or key, (None, None, True)) if take else (None, None, True)
+        setup, view = ways.get(kept or key, (None, shown)) if take else (None, shown)
         rows.append(
             {
                 "part": part, "index": index, "id": part.id, "follows": follows, "keeps": keeps, "last": last,
@@ -446,7 +453,9 @@ def plan(studio, folder, mark=lambda name: name, own=None):
                 "ready": take is not None, "why": why, "at": at, "length": length, "takes": takes,
                 "width": width, "height": height,
                 # The models its take was made with, or None when nobody knows, and whether those are other ones than now.
-                "setup": setup, "names": names, "renamed": not as_now, "names_now": everywhere, "other": bool(take) and take.get("setup", studio.setup) != studio.setup,
+                "setup": setup, "other": bool(take) and take.get("setup", studio.setup) != studio.setup,
+                # What it shows, all the pictures there were to show, and whether a new take would show other ones.
+                "shown": view, "had": had, "renamed": view != shown,
                 "jumps": bool(kept and follows and take.get("before") and take["before"] != before),
                 "before": before if follows else "",
             }
@@ -456,11 +465,22 @@ def plan(studio, folder, mark=lambda name: name, own=None):
     return rows
 
 
+def still_shows(take, shown, had):
+    """Whether a take only shows other pictures than a new one would because of names typed in other parts.
+    Not when one of them was changed, taken out or added since, and not when the video starts or ends on another part."""
+    was, old = take.get("shown"), take.get("had")
+    if not all(isinstance(rows, list) and all(isinstance(row, list) and len(row) == 3 and isinstance(row[0], int) for row in rows) for rows in (was, old)):
+        return False
+    numbers = {row[0] for row in [*was, *shown]}
+    ends = [[row for row in rows if row[2] in ("start on it", "end on it")] for rows in (was, shown)]
+    return ends[0] == ends[1] and all([row for row in old if row[0] == number] == [row for row in had if row[0] == number] for number in numbers)
+
+
 def note_setups(folder, rows):
-    """Writes down which models and names a take was made with, for takes saved before they said so themselves."""
+    """Writes down which models and pictures a take was made with, for takes saved before they said so themselves."""
     for row in rows:
         take = next((take for take in row["takes"] if take["key"] == row["key"]), None)
-        known = {} if take is None else {name: row[name] for name in ("setup", "names") if name not in take and row[name] is not None}
+        known = {} if take is None or row["setup"] is None else {name: row[name] for name in ("setup", "shown", "had") if name not in take and row[name] is not None}
         if not known:
             continue
         notes = take_paths(folder, row["id"], row["key"])["notes"]
