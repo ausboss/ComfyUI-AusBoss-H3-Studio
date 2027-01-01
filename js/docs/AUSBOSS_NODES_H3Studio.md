@@ -55,7 +55,8 @@ The names help when H3 could mix people up. `@1` is your first picture, `@2` the
 
 - **To say who does what:** *@1 hands the cup to @2*.
 - **To leave somebody out of a part.** Once you use a name anywhere, a part only shows the pictures it names. A place or a
-  style nobody names still counts for every part.
+  style nobody names still counts for every part. Parts you already made stay as they are; press **Redo** on one to make
+  it again with only its own pictures.
 
 Click the **@1** on a picture to type it for you.
 

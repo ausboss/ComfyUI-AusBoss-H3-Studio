@@ -316,7 +316,7 @@ class Run:
         notes = {
             "itself": row["itself"], "before": row["before"], "width": row["width"], "height": row["height"],
             "frames": int(images.shape[0]), "all_frames": row["frames"], "seed": row["seed"], "text": row["part"].text,
-            "prompt": prompt, "song": row["song"], "setup": self.studio.setup, "took": round(time.time() - began, 1), "made": round(time.time(), 1),
+            "prompt": prompt, "song": row["song"], "setup": self.studio.setup, "names": row["names_now"], "took": round(time.time() - began, 1), "made": round(time.time(), 1),
         }
         paths["notes"].write_text(json.dumps(notes, ensure_ascii=False, indent=1), encoding="utf-8")
         let_go()
@@ -523,8 +523,8 @@ class AusBossH3Studio:
 
 
 def prompt_of(studio, row):
-    """The prompt behind what is on screen: the kept take's own, or the one the next take is made with."""
-    if row["kept"]:
+    """The prompt behind what is on screen: the take's own, or the one the next take is made with."""
+    if row["kept"] or row["renamed"]:
         prompt = next((take.get("prompt") for take in row["takes"] if take["key"] == row["key"]), "")
         if prompt:
             return prompt
@@ -561,7 +561,7 @@ def plan_report(text, prefix="h3_studio"):
         ]
         parts.append(
             {
-                "id": row["id"], "at": round(row["at"] / FPS, 3), "seconds": round(row["length"] / FPS, 3), "ready": row["ready"], "other": row["other"],
+                "id": row["id"], "at": round(row["at"] / FPS, 3), "seconds": round(row["length"] / FPS, 3), "ready": row["ready"], "other": row["other"], "renamed": row["renamed"],
                 "why": row["why"], "carry": round(row["carry"] / FPS, 2), "key": row["key"], "kept": row["kept"], "jumps": row["jumps"], "takes": takes,
                 "lyrics": row["lyrics"],
                 # The number behind what is on screen: the kept take's own, or the one the next take is made with.

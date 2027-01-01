@@ -30,6 +30,7 @@ const WHY = {
   before: "Will be made again: the part before it changed",
 };
 const OTHER = "Made with another LoRA or model. Redo makes a new take with what is wired in now.";
+const RENAMED = "Made before you named pictures in another part. Redo makes a new take with only the pictures this part uses now.";
 const studios = new Set();
 
 const el = (tag, className = "", text = "") => {
@@ -1008,7 +1009,7 @@ class Studio {
       refs.note.textContent = making ? this.progress()
         : plan?.jumps ? "This take was made after another take of the part before, so the join may jump."
           : plan && !plan.ready && WHY[plan.why] ? (index === 0 && plan.why === "before" ? WHY.changed : WHY[plan.why])
-            : plan?.other ? OTHER
+            : plan?.renamed ? RENAMED : plan?.other ? OTHER
               : part.raw.trim() && !part.pick ? "Runs on its own prompt. The words and sounds you typed are not used here." : "";
     });
     this.total = at;

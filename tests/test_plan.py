@@ -292,6 +292,38 @@ class Plan(unittest.TestCase):
         P.note_setups(self.folder, self.rows(studio(setup="A")))
         self.assertEqual(self.shown(studio(setup="B")), [(True, True)] * 3)
 
+    def test_a_name_in_one_part_leaves_the_finished_ones_alone(self):
+        jobs = ("person", "person", "outfit", "place")
+        pictures = [{"file": f"{number}.png", "job": job} for number, job in enumerate(jobs, 1)]
+
+        def project(*lines, **words):
+            return studio(mode="refs", pictures=pictures, parts=[{"id": name * 4, "text": text} for name, text in zip("abcd", lines)], **words)
+
+        for first in ("A man walks.", "She walks.", "@1 walks."):
+            for later in ("@1 sits.", "@2 waves.", "@1 in @4.", "@3 on a chair."):
+                self.setUp()
+                self.made(project(first))
+                key = self.rows(project(first))[0]["key"]
+                rows = self.rows(project(first, later))
+                self.assertEqual((rows[0]["ready"], rows[0]["key"]), (True, key), (first, later))
+                self.assertEqual(rows[0]["renamed"], P.part_pictures(project(first), 0) != P.part_pictures(project(first, later), 0))
+                self.made(project(first, later))  # Part 2 is made on it, and a third part with other names changes neither.
+                P.note_setups(self.folder, self.rows(project(first, later)))
+                for third in ("", "@4 at night.", "@1 and @2 leave."):
+                    self.assertEqual([row["ready"] for row in self.rows(project(first, later, third))], [True, True, False], (first, later, third))
+                self.assertTrue(self.rows(project(first, "He sits."))[0]["ready"])  # The name taken out again.
+
+    def test_other_pictures_still_make_a_part_again(self):
+        pictures = [{"file": "1.png", "job": "person"}, {"file": "2.png", "job": "thing"}]
+        parts = [{"id": "aaaa", "text": "A man walks."}, {"id": "bbbb", "text": "@1 sits."}]
+        self.made(studio(mode="refs", pictures=pictures, parts=parts[:1]))
+        self.assertTrue(self.rows(studio(mode="refs", pictures=pictures, parts=parts))[0]["ready"])
+        for other in (pictures[:1], [*pictures, {"file": "3.png", "job": "person"}], [{"file": "new.png", "job": "person"}, pictures[1]], [pictures[0], {"file": "2.png", "job": "outfit"}]):
+            self.assertEqual(self.states(studio(mode="refs", pictures=other, parts=parts))[0], (False, "changed"), other)
+        again = [{**parts[0], "seed": 99}, parts[1]]  # Redo makes it with the pictures it uses now.
+        row = self.rows(studio(mode="refs", pictures=pictures, parts=again))[0]
+        self.assertEqual((row["ready"], row["renamed"]), (False, False))
+
     def test_up_to_one_part(self):
         self.assertEqual(len(P.wanted(self.rows(studio()), "bbbb")), 2)
         self.assertEqual(len(P.wanted(self.rows(studio()), "gone")), 3)
